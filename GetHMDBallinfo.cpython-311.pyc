@@ -1,0 +1,26 @@
+# Unified configuration template for raw database processing (HMDB/MONA/GNPS/GOLDEN)
+
+# --- Used by GetHMDBallinfo.py ---
+hmdb_xml_path: "data/raw/hmdb_data/hmdb_all_metabolites.xml"
+endogenous_ids_path: "data/raw/hmdb_data/endogenous_ids.txt"
+
+# --- Shared paths ---
+hmdb_info_path: "data/interim/database/hmdb_all_info.json"
+category_map_path: "data/raw/hmdb_category/different_ids.json"
+save_path: "data/interim/database"
+
+# --- Raw spectra paths for each database ---
+hmdb_raw_spectra_path: "data/raw/hmdb_spectra"
+mona_raw_path: "data/raw/mona_data"
+gnps_raw_mgf_path: "data/raw/gnps_data/ALL_GNPS.mgf"
+gnps_smiles_to_inchikey_path: "data/raw/gnps_data/gnps_smiles_to_inchikey.json"
+
+# --- Used by GOLDENDBprocess.py ---
+mzcloud_neg_path: "data/raw/mzcloud_data/mzcloud_neg_endogenous_frag.json"
+qe_scan_info_path: "data/raw/expr_ms2data/qe_scan_info"
+qtof_scan_info_path: "data/raw/expr_ms2data/qtof_scan_info"
+
+# --- Algorithm parameters ---
+ppm_threshold: 20
+min_num_after_point: 3
+filter_category: true
