@@ -135,8 +135,8 @@ Start from the provided templates:
 - [`metabolite_db/datasource_integration/config.template.yaml`](metabolite_db/datasource_integration/config.template.yaml)
 - [`mz_inference/config.template.yaml`](mz_inference/config.template.yaml)
 
-The example workflow configs under [`workflows/`](workflows/README.md) are intended as
-project-local starting points and should be adapted to your data layout.
+The example workflow configs under [`workflows/`](workflows/README.md) provide
+starting points that can be adjusted to match your data layout.
 
 ### 3. Run the main workflow stages
 

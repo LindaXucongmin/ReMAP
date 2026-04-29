@@ -69,7 +69,7 @@ snakemake --snakefile workflows/bridges/msi_segmentation/Snakefile --cores all
 
 ## Relationship To The Full Pipeline
 
-This workflow can be run as a standalone MSI analysis path, but it is also used internally
+This workflow can be run as a standalone MSI analysis path, and it can also be used
 alongside preprocessing outputs and related spatial-analysis steps in the retained `msiflow_preprocessing_and_segmentation`
 subtree.
 

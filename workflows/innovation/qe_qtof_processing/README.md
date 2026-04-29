@@ -12,8 +12,8 @@ The workflow config expects:
 - `targets_csv`: CSV with at least `file_name`, `name`, `formula`, and `accession`;
 - extraction parameters such as `mode`, `ppm_threshold`, and `similarity_threshold`.
 
-The repository-local `config.yaml` is only a template. Replace `input_dir` with a local path
-on your machine, because the QE/QTOF datasets are not distributed with the repository.
+The bundled `config.yaml` serves as a starting point. Replace `input_dir` with a path
+available in your environment, because the QE/QTOF datasets are not distributed with the repository.
 
 ## Outputs
 

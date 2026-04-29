@@ -54,6 +54,6 @@ snakemake --snakefile workflows/bridges/msi_segmentation/Snakefile --cores all
 ## Important Notes
 
 - The new LC-MS entry point is `innovation/qe_qtof_processing/`, not the older inference workflow path.
-- Example configs are repository-local templates and should be edited for your machine and data layout.
+- Example configs provide starting points and should be updated to match your machine and data layout.
 - The `bridges/` workflows are wrappers, not independent reimplementations of the original MSI logic.
 
