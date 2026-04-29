@@ -32,24 +32,47 @@ The codebase therefore separates the pipeline into three layers:
 ## Project Structure View
 
 ```mermaid
-flowchart LR
-    subgraph L1[Evidence Extraction Layer]
-        A1[mzXML LC-MS data] --> A2[data_processing/qe_qtof]
-        A3[imzML MSI data] --> A4[msiflow_preprocessing_and_segmentation bridge workflows]
+flowchart TB
+    subgraph IN[Inputs]
+        LC[LC-MS mzXML]
+        MSI[MSI imzML]
+        DBS[HMDB / MONA / GNPS]
     end
 
-    subgraph L2[Reference Knowledge Layer]
-        B1[HMDB / MONA / GNPS] --> B2[metabolite_db]
-        A2 --> B3[Curated GOLDEN-style evidence]
-        B3 --> B2
-        B2 --> B4[Reference network JSON]
+    subgraph EX[Evidence Extraction]
+        QE[data_processing/qe_qtof]
+        MSIWF[msiflow_preprocessing_and_segmentation]
     end
 
-    subgraph L3[Inference Layer]
-        A4 --> C1[Sample-side MSI evidence]
-        B4 --> C2[mz_inference]
-        C1 --> C2
+    subgraph KB[Reference Knowledge]
+        GOLDEN[Curated GOLDEN-style evidence]
+        MDB[metabolite_db]
+        NET[Reference network JSON]
     end
+
+    subgraph IF[Inference]
+        SAMPLE[Sample-side MSI evidence]
+        MZI[mz_inference]
+    end
+
+    LC --> QE
+    MSI --> MSIWF
+    QE --> GOLDEN
+    GOLDEN --> MDB
+    DBS --> MDB
+    MDB --> NET
+    MSIWF --> SAMPLE
+    NET --> MZI
+    SAMPLE --> MZI
+
+    classDef input fill:#eef6ff,stroke:#5b8def,color:#16324f,stroke-width:1px;
+    classDef process fill:#f5f7fa,stroke:#7f8c9b,color:#1f2933,stroke-width:1px;
+    classDef artifact fill:#eefaf1,stroke:#49a36d,color:#153a24,stroke-width:1px;
+    classDef core fill:#fff4e8,stroke:#d9822b,color:#5c2f0a,stroke-width:1.2px;
+
+    class LC,MSI,DBS input;
+    class QE,MSIWF,MDB,MZI core;
+    class GOLDEN,NET,SAMPLE artifact;
 ```
 
 ## Directory Layout
