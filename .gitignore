@@ -1,0 +1,144 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+pip-wheel-metadata/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# PyInstaller
+*.manifest
+*.spec
+
+# pytest
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Unit test / coverage reports
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+*.py,cover
+.hypothesis/
+
+# Virtual environments
+venv/
+ENV/
+env/
+.venv
+env.bak/
+venv.bak/
+
+# IDEs
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+.editorconfig
+
+# Jupyter Notebook
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# IPython
+profile_default/
+ipython_config.py
+
+# Snakemake
+.snakemake/
+.smk_env/
+smk_env/
+
+# Conda
+.condarc
+conda-env/
+conda_env/
+
+# Streamlit
+.streamlit/
+.streamlit_config
+
+# Data files (large)
+*.d
+*.mzXML
+*.imzML
+*.raw
+*.h5
+*.hdf5
+*.db
+
+# Local QE/QTOF datasets are kept outside the public repo.
+data_processing/qe_qtof/datasets/*
+!data_processing/qe_qtof/datasets/README.md
+
+# Results and logs
+results/
+outputs/
+logs/
+*.log
+
+# Mac
+.DS_Store
+
+# Windows
+Thumbs.db
+*.lnk
+desktop.ini
+
+# Temporary files
+*.tmp
+*.temp
+*.bak
+~*
+.~*
+
+# OS-specific
+.AppleDouble
+.LSOverride
+
+# Documentation build
+docs/_build/
+docs/.sphinx_cache/
+
+# mypy
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# Pyre type checker
+.pyre/
+
+# Compiled files
+*.o
+*.a
+*.so
+
+# Generated files
+*.pb2.py
+*.pb2_grpc.py

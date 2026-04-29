@@ -1,0 +1,22 @@
+configfile: "config.yaml"
+
+
+rule all:
+    input:
+        "workflows/bridges/msi_preprocess/.done"
+
+
+rule run_third_party_msi_preprocess:
+    output:
+        "workflows/bridges/msi_preprocess/.done"
+    params:
+        third_party_snakefile=config["third_party_snakefile"],
+        configfile=config["third_party_configfile"],
+        data_path=config["data_path"],
+        cores=str(config["cores"]),
+    shell:
+        "snakemake --snakefile {params.third_party_snakefile} "
+        "--cores {params.cores} "
+        "--configfile {params.configfile} "
+        "--config data={params.data_path} "
+        "&& echo done > {output}"

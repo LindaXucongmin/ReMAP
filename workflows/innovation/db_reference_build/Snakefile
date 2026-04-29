@@ -1,0 +1,25 @@
+import os
+
+configfile: "config.yaml"
+
+OUTPUT_DIR = config["save_path"]
+ION_MODE = config["ionization_mode"]
+CATEGORIES = config["categories"]
+
+
+rule all:
+    input:
+        expand(
+            os.path.join(OUTPUT_DIR, f"{ION_MODE}" + "_{category}_reference_network.json"),
+            category=CATEGORIES,
+        )
+
+
+rule build_reference_network:
+    output:
+        os.path.join(OUTPUT_DIR, f"{ION_MODE}" + "_{category}_reference_network.json")
+    params:
+        config_file="workflows/innovation/db_reference_build/config.yaml"
+    shell:
+        "python workflows/innovation/db_reference_build/scripts/build_reference.py "
+        "--config {params.config_file} --category {wildcards.category}"

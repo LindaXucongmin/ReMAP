@@ -1,0 +1,13 @@
+name: ms-inference
+channels:
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - numpy
+      - pandas
+      - pyteomics
+      - matchms
+      - json-tricks

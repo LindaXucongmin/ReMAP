@@ -1,0 +1,19 @@
+# QE/QTOF targeted extraction workflow config
+
+# Can be absolute or relative path to a local mzXML folder.
+input_dir: "path/to/local/qe_qtof/qe_std/neg"
+
+# CSV with columns: file_name,name,formula,accession
+targets_csv: "workflows/innovation/qe_qtof_processing/targets.example.csv"
+
+output_dir: "outputs/data_processing/qe_qtof"
+output_summary: "outputs/data_processing/qe_qtof/summary.json"
+
+# negative or positive
+mode: "negative"
+
+ppm_threshold: 20
+similarity_threshold: 0.95
+remove_noise: false
+is_ms1: true
+is_ms2: true

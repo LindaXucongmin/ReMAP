@@ -1,0 +1,34 @@
+configfile: "config.yaml"
+
+
+rule all:
+    input:
+        config["output_summary"]
+
+
+rule qe_qtof_target_extract:
+    input:
+        targets=config["targets_csv"]
+    output:
+        config["output_summary"]
+    params:
+        input_dir=config["input_dir"],
+        output_dir=config["output_dir"],
+        mode=config["mode"],
+        ppm_threshold=config["ppm_threshold"],
+        similarity_threshold=config["similarity_threshold"],
+        remove_noise=str(config["remove_noise"]).lower(),
+        is_ms1=str(config["is_ms1"]).lower(),
+        is_ms2=str(config["is_ms2"]).lower(),
+    shell:
+        "python workflows/innovation/qe_qtof_processing/scripts/run_qe_qtof_targets.py "
+        "--targets {input.targets} "
+        "--input-dir {params.input_dir} "
+        "--output-dir {params.output_dir} "
+        "--mode {params.mode} "
+        "--ppm-threshold {params.ppm_threshold} "
+        "--similarity-threshold {params.similarity_threshold} "
+        "--remove-noise {params.remove_noise} "
+        "--is-ms1 {params.is_ms1} "
+        "--is-ms2 {params.is_ms2} "
+        "--summary {output}"

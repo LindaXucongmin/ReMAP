@@ -1,0 +1,7 @@
+# Bridge config to call third-party msiFlow segmentation
+
+third_party_snakefile: "msiflow_preprocessing_and_segmentation/msi_segmentation_flow/Snakefile"
+third_party_configfile: "msiflow_preprocessing_and_segmentation/msi_segmentation_flow/data/config.yaml"
+data_path: "data/raw/msi_dataset"
+cores: "all"
+
