@@ -3,7 +3,7 @@ requires = ["setuptools>=65.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "project_name"  # TODO: Replace with the final package/project name if this is still temporary.
+name = "metafrag"
 version = "1.0.0"
 description = "Integrated platform for multi-modal mass spectrometry imaging and metabolite inference"
 readme = "README.md"
@@ -70,10 +70,9 @@ gpu = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/yourusername/project_name"  # TODO: Replace with the final public homepage URL.
-Documentation = "https://project_name.readthedocs.io"  # TODO: Replace with the final docs URL, or remove if no docs site will be published.
-Repository = "https://github.com/yourusername/project_name.git"  # TODO: Replace with the final repository URL.
-Issues = "https://github.com/yourusername/project_name/issues"  # TODO: Replace with the final issue tracker URL.
+Homepage = "https://github.com/LindaXucongmin/MetaFrag"
+Repository = "https://github.com/LindaXucongmin/MetaFrag.git"
+Issues = "https://github.com/LindaXucongmin/MetaFrag/issues"
 
 [tool.setuptools]
 packages = ["msiflow_preprocessing_and_segmentation", "mz_inference", "metabolite_db", "data_processing", "data_processing.qe_qtof"]

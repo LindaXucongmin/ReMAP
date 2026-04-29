@@ -1,6 +1,6 @@
 # Documentation
 
-This directory collects the main project documentation for `project_name`.
+This directory collects the main project documentation for `metafrag`.
 If the repository README gives the high-level story, the files here explain how the system
 is organized, how data moves between modules, and how to reproduce the main analysis paths.
 

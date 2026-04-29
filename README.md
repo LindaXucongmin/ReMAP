@@ -1,8 +1,7 @@
-﻿# project_name
+﻿# metafrag
 
-> TODO: Replace `project_name` with the final project or repository name.
 
-`project_name` is a modular research codebase for multi-modal mass spectrometry analysis.
+`metafrag` is a modular research codebase for multi-modal mass spectrometry analysis.
 It brings together targeted LC-MS feature extraction, curated reference-network construction,
 MSI preprocessing/segmentation bridges, and m/z-level metabolite inference in one repository.
 
@@ -56,7 +55,7 @@ flowchart LR
 ## Directory Layout
 
 ```text
-project_name/
+metafrag/
 ├── data_processing/                  # LC-MS processing and targeted feature extraction
 │   └── qe_qtof/                      # Core QE/QTOF processing scripts
 ├── metabolite_db/                    # Reference knowledge construction
@@ -91,14 +90,13 @@ project_name/
 
 ### 1. Clone and install
 
-> TODO: Replace `<your-github-repository-url>` with the final repository URL.
 
 ```bash
-git clone <your-github-repository-url>
-cd project_name
+git clone https://github.com/LindaXucongmin/MetaFrag.git
+cd metafrag
 
-conda create -n project_name python=3.12
-conda activate project_name
+conda create -n metafrag python=3.12
+conda activate metafrag
 pip install -e .
 ```
 
