@@ -1,7 +1,7 @@
 ﻿# msi_segmentation_flow
 
 This directory contains the retained `msiflow_preprocessing_and_segmentation` MSI segmentation workflow used by
-`metafrag`. It is a Snakemake-based spatial segmentation pipeline for `.imzML`
+`ReMAP`. It is a Snakemake-based spatial segmentation pipeline for `.imzML`
 inputs and related MSI data prepared for clustering-oriented analysis.
 
 Within the current repository structure, this workflow is the underlying implementation used by

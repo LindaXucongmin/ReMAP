@@ -1,6 +1,6 @@
 # Architecture
 
-`metafrag` is organized as a layered research system rather than a collection of
+`ReMAP` is organized as a layered research system rather than a collection of
 standalone scripts. The goal is to make the full scientific workflow easier to explain,
 reuse, and navigate.
 

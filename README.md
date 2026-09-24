@@ -1,7 +1,7 @@
-﻿# metafrag
+﻿# ReMAP
 
 
-`metafrag` is a modular research codebase for multi-modal mass spectrometry analysis.
+`ReMAP` is a modular research codebase for multi-modal mass spectrometry analysis.
 It brings together targeted LC-MS feature extraction, curated reference-network construction,
 MSI preprocessing/segmentation bridges, and m/z-level metabolite inference in one repository.
 
@@ -78,7 +78,7 @@ flowchart TB
 ## Directory Layout
 
 ```text
-metafrag/
+ReMAP/
 ├── data_processing/                  # LC-MS processing and targeted feature extraction
 │   └── qe_qtof/                      # Core QE/QTOF processing scripts
 ├── metabolite_db/                    # Reference knowledge construction
@@ -115,11 +115,11 @@ metafrag/
 
 
 ```bash
-git clone https://github.com/LindaXucongmin/MetaFrag.git
-cd metafrag
+git clone https://github.com/LindaXucongmin/MetaFrag.git ReMAP
+cd ReMAP
 
-conda create -n metafrag python=3.12
-conda activate metafrag
+conda create -n ReMAP python=3.12
+conda activate ReMAP
 pip install -e .
 ```
 

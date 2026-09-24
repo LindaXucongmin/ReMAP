@@ -1,7 +1,7 @@
 ﻿# msi_preprocessing_flow
 
 This directory contains the retained `msiflow_preprocessing_and_segmentation` MSI preprocessing workflow used by
-`metafrag`. It is a Snakemake-based pipeline for transforming raw MSI inputs such as
+`ReMAP`. It is a Snakemake-based pipeline for transforming raw MSI inputs such as
 `.d` or `.imzML` files into cleaned, aligned, filtered, and de-isotoped outputs that can
 support downstream analysis.
 

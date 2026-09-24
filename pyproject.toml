@@ -3,7 +3,7 @@ requires = ["setuptools>=65.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "metafrag"
+name = "ReMAP"
 version = "1.0.0"
 description = "Integrated platform for multi-modal mass spectrometry imaging and metabolite inference"
 readme = "README.md"
