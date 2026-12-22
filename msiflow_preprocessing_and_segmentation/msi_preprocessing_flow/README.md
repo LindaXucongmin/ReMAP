@@ -2,7 +2,7 @@
 
 This directory contains the retained `msiflow_preprocessing_and_segmentation` MSI preprocessing workflow used by
 `ReMAP`. It is a Snakemake-based pipeline for transforming raw MSI inputs such as
-`.d` or `.imzML` files into cleaned, aligned, filtered, and de-isotoped outputs that can
+`.d` or `.imzML` files into cleaned, aligned, filtered, and normalized outputs that can
 support downstream analysis.
 
 Within the current repository structure, this workflow is the underlying implementation used by
@@ -19,8 +19,8 @@ The preprocessing pipeline can include the following stages:
 5. peak filtering based on spatial coherence;
 6. intra-sample normalization;
 7. inter-sample normalization for multi-sample settings;
-8. outlier removal;
-9. de-isotoping.
+8. outlier removal (off by default);
+9. deisotoping (off by default).
 
 The exact stages used depend on the workflow configuration.
 
@@ -38,8 +38,7 @@ The original naming convention in the retained workflow expects MSI files simila
 ## Outputs
 
 The workflow writes stepwise outputs across nested subdirectories created for each processing stage.
-The final products are typically de-isotoped MSI outputs together with intermediate quality-control
-artifacts generated during preprocessing.
+By default, the final products are normalized `.imzML` and `.ibd` pairs.
 
 With the default profile settings for one sample, the output hierarchy is:
 
@@ -50,10 +49,10 @@ data/msi/
         `-- matrix_removal/
             `-- 500sc_filtered/
                 `-- intranorm_mfc/
-                    `-- deisotoped/
 ```
 
-Multiple samples also use `internorm_mfc/` by default. `outlier_removal/` is optional.
+Multiple samples also use `internorm_mfc/` by default. To add a final `deisotoped/`
+stage, set `general.deisotoping: True` in [data/config.yaml](data/config.yaml).
 Each imzML must have a matching `.ibd`. Use a fresh working directory when changing sample sets.
 
 ## Run

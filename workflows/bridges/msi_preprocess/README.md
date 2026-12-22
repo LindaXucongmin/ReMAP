@@ -26,7 +26,10 @@ the alignment script. Custom configs now take effect, including older files list
 For already aligned, centroided imzML files with one shared mass axis, append
 `--config data_path=path/to/dataset input_stage=aligned` to start after alignment.
 If no peaks pass spatial coherence, inspect the mask and `overall_spatial_coherence.csv`.
-OpenMS retains only peaks assigned to isotope groups. If none qualify the run stops
+By default, preprocessing ends at `intranorm_mfc/` for one sample or `internorm_mfc/`
+for multiple samples. To enable deisotoping, set `general.deisotoping: True` in the
+[preprocessing config](../../../msiflow_preprocessing_and_segmentation/msi_preprocessing_flow/data/config.yaml).
+When enabled, OpenMS retains only the monoisotopic peak of each assigned isotope group. If none qualify the run stops
 without substituting the input spectrum. Inspect the normalized data before changing settings.
 Do not interpret empty output as a successful preprocessing run.
 

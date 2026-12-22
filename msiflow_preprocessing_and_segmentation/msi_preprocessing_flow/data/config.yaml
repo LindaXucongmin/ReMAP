@@ -5,7 +5,7 @@ general:
   peak_filtering: True
   norm: True
   outlier_removal: False
-  deisotoping: True
+  deisotoping: False
 
 peak_picking:
   snr: 3

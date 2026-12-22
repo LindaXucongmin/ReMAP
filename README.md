@@ -178,7 +178,8 @@ snakemake -s workflows/bridges/msi_preprocess/Snakefile --cores 3 --config data_
 
 For already aligned spectra, use `input_stage=aligned` to skip picking and alignment,
 or use the aligned pair directly for inference if that matches the experimental design.
-No peaks retained by spatial filtering or deisotoping is an explicit stop, not a
+[MSI preprocessing](workflows/bridges/msi_preprocess/README.md) ends at normalization by default.
+If spatial filtering or optional deisotoping retains no peaks, the run stops. This is not a
 completed preprocessing run. [Standalone segmentation](workflows/bridges/msi_segmentation/README.md)
 uses aligned spectra and is optional. Its images are not inference inputs.
 
