@@ -3,10 +3,8 @@ import numpy as np
 import argparse
 import os
 import sys
-import pandas as pd
 
 import tifffile
-from pyimzml.ImzMLParser import ImzMLParser
 from pyimzml.ImzMLWriter import ImzMLWriter
 from tqdm import tqdm
 from scipy.ndimage import binary_dilation, binary_erosion, binary_closing, binary_opening, binary_fill_holes
@@ -14,7 +12,6 @@ from skimage.morphology import remove_small_objects, octagon
 
 sys.path.append(os.path.join(os.path.dirname(__file__), '../../..'))
 from pkg import utils
-from pkg.plot import get_mz_img
 
 
 if __name__ == '__main__':
@@ -42,11 +39,11 @@ if __name__ == '__main__':
         if not os.path.exists(qc_path):
             os.mkdir(qc_path)
 
+    img = tifffile.imread(args.matrix_img)
+    if img.ndim != 2 or not np.isfinite(img).all():
+        raise ValueError(f"Expected a finite 2D matrix mask: {args.matrix_img}")
     if args.proc_matrix_img == 1:
-        img = tifffile.imread(args.matrix_img)
-        img = img - img.min()
-        img = (img / img.max()).astype(int)
-        img = img > 0
+        img = (img == img.max()) & (img != 0)
 
         cleaned = remove_small_objects(img, min_size=5)
         #matrix_img = binary_dilation(cleaned, structure=np.ones((2, 2)))
@@ -70,36 +67,33 @@ if __name__ == '__main__':
             tifffile.imwrite(os.path.join(args.result_dir, os.path.basename(args.imzML_fl).split('.')[0] + '_postproc_matrix_image.tif'),
                              (matrix_img * 255).astype(np.uint8))
     else:
-        matrix_img = utils.NormalizeData(tifffile.imread(args.matrix_img))
+        matrix_img = img != 0
 
     if args.plot:
         plt.imshow(matrix_img)
         plt.show()
 
-    p = ImzMLParser(args.imzML_fl)
-    #pyx = (p.imzmldict["max count of pixels y"], p.imzmldict["max count of pixels x"])
     df = utils.get_dataframe_from_imzML(args.imzML_fl, multi_index=False)
     mzs = df.columns[2:].to_numpy()
 
-    # get matrix pixels
-    # matrix_pixels_df = pd.read_csv(args.matrix_pixels, index_col=0)
-    # matrix_pixels = matrix_pixels_df.to_numpy()
-    bin_img_px_idx_np = np.nonzero(matrix_img)
-    # print('no. of matrix pixels:', np.count_nonzero(matrix_img))
-    bin_img_px_idx = tuple(zip(bin_img_px_idx_np[1], bin_img_px_idx_np[0]))
-    matrix_pixels_df = pd.DataFrame.from_dict({'x': bin_img_px_idx_np[1], 'y': bin_img_px_idx_np[0]})
-
-    # get matrix spectrum
-    matrix_df = pd.merge(left=df, right=matrix_pixels_df, on=['x', 'y'])
-    matrix_spec = matrix_df.iloc[:, 2:].mean(axis=0)
-    matrix_spec_arr = matrix_spec.to_numpy()
-    #print(matrix_df)
+    # Index the mask in acquisition order. An outer merge can reorder coordinates.
+    x = df['x'].to_numpy(dtype=np.intp)
+    y = df['y'].to_numpy(dtype=np.intp)
+    if x.min() < 0 or y.min() < 0 or x.max() >= matrix_img.shape[1] or y.max() >= matrix_img.shape[0]:
+        raise ValueError(f"Pixel coordinates outside mask {args.matrix_img} of shape {matrix_img.shape}")
+    is_matrix = matrix_img[y, x]
+    if args.matrix_subtraction or args.matrix_peaks_removal:
+        if not is_matrix.any():
+            raise ValueError("No matrix pixels available to estimate a matrix spectrum")
+        matrix_spec = df.loc[is_matrix].iloc[:, 2:].mean(axis=0)
+        matrix_spec_arr = matrix_spec.to_numpy()
 
     # remove rows with matrix pixels from df
     if args.pixel_removal == 1:
         print('no. pixels before matrix removal: ', df.shape[0])
-        df_merge = pd.merge(df, matrix_df, how='outer', on=['x', 'y'], indicator=True)
-        df = df.loc[df_merge['_merge'] == 'left_only']
+        df = df.loc[~is_matrix]
+        if df.empty:
+            raise ValueError("Matrix mask removed all measured pixels")
         print('no. pixels after matrix removal: ', df.shape[0])
 
     if args.matrix_subtraction == 1 or args.matrix_peaks_removal == 1:
@@ -110,10 +104,9 @@ if __name__ == '__main__':
         else:
             # get top n peaks
             n = args.num_matrix_peaks
-            matrix_mzs_arr = matrix_df.iloc[:, 2:].columns.to_numpy()
             matrix_mz_peak_idx = np.argpartition(matrix_spec_arr, -n)[-n:]
-            matrix_mz_peaks = matrix_mzs_arr[matrix_mz_peak_idx]
-            df_sub = df.iloc[:, 2:]
+            matrix_mz_peaks = mzs[matrix_mz_peak_idx]
+            df_sub = df.iloc[:, 2:].copy()
             df_sub.loc[:, matrix_mz_peaks] = 0
             #df_sub = df.drop(columns=matrix_mz_peaks.tolist())
         # print(df_sub)
@@ -143,7 +136,6 @@ if __name__ == '__main__':
     # print(df)
 
     # write matrix subtracted data
-    p = ImzMLParser(args.imzML_fl)
     with ImzMLWriter(os.path.join(args.result_dir, os.path.basename(args.imzML_fl))) as writer:
         for i in tqdm(range(df_sub.shape[0])):
             writer.addSpectrum(df_sub.columns.to_numpy(), df_sub.iloc[i, :].to_numpy(),

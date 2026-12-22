@@ -1,22 +1,15 @@
 import numpy as np
-import sklearn.datasets
-import sklearn.neighbors
-import umap
 import matplotlib.pyplot as plt
 import sys
 import argparse
 import os
-from pyimzml.ImzMLParser import ImzMLParser
 from pyimzml.ImzMLWriter import ImzMLWriter
-import pickle
-import seaborn as sns
 import pandas as pd
 import shutil
 from tqdm import tqdm
 
 sys.path.append(os.path.join(os.path.dirname(__file__), '../../..'))
 from pkg import utils
-from pkg import plot as plot_functions
 
 
 
@@ -69,8 +62,7 @@ if __name__ == '__main__':
         samples_with_pixels_above_thr = (sample_count.index.to_numpy()[sample_count['label'].to_numpy() > cluster_thr]).tolist()
         samples_covering_single_clusters.extend(samples_with_pixels_above_thr)
 
-        if not np.all((sample_count['label'].to_numpy() > cluster_thr) == False):
-            clusters_with_samples_covering_most_pixels.append(cl)
+        clusters_with_samples_covering_most_pixels.extend([cl] * len(samples_with_pixels_above_thr))
 
         # pie chart with sample pixels
         fig, ax = plt.subplots()
@@ -94,15 +86,16 @@ if __name__ == '__main__':
     df_px_perc_sum = df_result.groupby('sample')['sample_pixel_perc'].sum()
     df_result.to_csv(os.path.join(qc_dir, 'sample_pixel_perc.csv'))
 
-    # barplot
-    df_result_pivot = df_result.pivot(index='sample', columns='cluster')
-    df_result_pivot.columns = df_result_pivot.columns.get_level_values(1)
-    df_result_pivot.plot(kind='bar', stacked=True, figsize=(8, 8))
-    plt.xticks(rotation=45)
-    plt.axhline(y=args.sample_thr, color = 'k', linestyle = '--')
-    plt.legend(loc='upper right')
-    plt.ylabel('sample pixels (%)')
-    plt.savefig(os.path.join(qc_dir, 'barplot.svg'))
+    if not df_result.empty:
+        df_result_pivot = df_result.pivot(index='sample', columns='cluster')
+        df_result_pivot.columns = df_result_pivot.columns.get_level_values(1)
+        df_result_pivot.plot(kind='bar', stacked=True, figsize=(8, 8))
+        plt.xticks(rotation=45)
+        plt.axhline(y=args.sample_thr, color = 'k', linestyle = '--')
+        plt.legend(loc='upper right')
+        plt.ylabel('sample pixels (%)')
+        plt.savefig(os.path.join(qc_dir, 'barplot.svg'))
+        plt.close()
 
     # only save non-outlier samples
     # print(df_px_perc_sum)
@@ -139,8 +132,12 @@ if __name__ == '__main__':
 
             # remove cluster pixels from fl_df
             fl_df = utils.get_dataframe_from_imzML(os.path.join(args.imzML_dir, sample + '.imzML'), multi_index=False)
-            df_merge = pd.merge(fl_df, cluster_fl_df, how='outer', on=['x', 'y'], indicator=True)
-            pixel_removed_df = fl_df.loc[df_merge['_merge'] == 'left_only']
+            # Test membership in the original row order, even for repeated cluster coordinates.
+            coords = pd.MultiIndex.from_frame(fl_df[['x', 'y']])
+            excluded = pd.MultiIndex.from_frame(cluster_fl_df[['x', 'y']])
+            pixel_removed_df = fl_df.loc[~coords.isin(excluded)]
+            if pixel_removed_df.empty:
+                raise ValueError(f"Outlier removal would remove all pixels of {sample}")
             # print(pixel_removed_df)
             print('no. pixels before pixel removal: ', fl_df.shape[0])
             print('no. pixels after pixel removal: ', pixel_removed_df.shape[0])
