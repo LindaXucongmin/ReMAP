@@ -3,4 +3,5 @@
 third_party_snakefile: "msiflow_preprocessing_and_segmentation/msi_preprocessing_flow/Snakefile"
 third_party_configfile: "msiflow_preprocessing_and_segmentation/msi_preprocessing_flow/data/config.yaml"
 data_path: "data/raw/msi_dataset"
-cores: "all"
+# Use aligned only for centroid imzML files sharing one m/z axis.
+input_stage: "profile"

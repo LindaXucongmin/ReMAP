@@ -41,25 +41,21 @@ if __name__ == '__main__':
 
     if args.result_dir == '':
         args.result_dir = os.path.join(os.path.dirname(args.imzML_fl), "internormed")
-    if not os.path.exists(args.result_dir):
-        os.mkdir(args.result_dir)
+    os.makedirs(args.result_dir, exist_ok=True)
 
     p = ImzMLParser(args.imzML_fl)
     df = utils.get_dataframe_from_imzML(args.imzML_fl, multi_index=True)
     # print(df)
 
-    # ignore mz features and spectra with all zeros or nans
+    # Missing peaks do not contribute to scaling; keep their axis positions.
     df = df.replace(0, np.nan)
-    df = df.dropna(how='all', axis='columns')
-    # df = df.dropna(how='all', axis=0)
-    # df = df.dropna(how='all', axis=1)
-
-    # get scaling factors for spectr
     spec = df.to_numpy()
     if args.reference != '':
         reference = np.load(args.reference)
     else:
         reference = None
+    if args.method == 'mfc' and (reference is None or reference.shape != (spec.shape[1],)):
+        raise ValueError(f"MFC requires a reference with {spec.shape[1]} aligned m/z values")
     scfac = get_scfactor(spec, args.method, reference)
 
     # set divisor to 1 if scaling factor is 0 to prevent divide by 0 error

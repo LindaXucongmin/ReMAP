@@ -88,6 +88,7 @@ conda_env/
 *.d
 *.mzXML
 *.imzML
+*.ibd
 *.raw
 *.h5
 *.hdf5

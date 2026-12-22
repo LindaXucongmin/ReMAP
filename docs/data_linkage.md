@@ -22,7 +22,8 @@ Typical repository-facing output location:
 
 Typical linkage:
 
-- extracted fragment evidence is curated into a GOLDEN-style MS2 JSON file;
+- `GOLDENDBprocess.py` reads the negative-mode summary (or legacy scan directories),
+  matches HMDB IDs against the supplied endogenous list and collects peaks from either scan;
 - that curated file becomes one of the optional sources used by `metabolite_db`.
 
 ## Stage 2. Curated Sources To Reference Network
@@ -34,7 +35,7 @@ Common input conventions include:
 - `hmdb_{category}_{mode}_ms2_data.json`
 - `mona_{category}_{mode}_ms2_data.json`
 - `gnps_{category}_{mode}_ms2_data.json`
-- `golden_{mode}_ms2data.json`
+- `golden_negative_ms2data.json` (optional, negative mode only)
 
 Typical outputs include:
 
@@ -50,8 +51,8 @@ These outputs are written under the configured reference-network directory, for 
 `mz_inference` consumes:
 
 - a reference-network JSON produced by `metabolite_db`;
-- sample-side m/z evidence from MSI processing or related prepared inputs;
-- HMDB metadata and optional metabolite filter tables.
+- aligned imzML plus its .ibd or a JSON mass list with optional pixel intensities;
+- HMDB metadata.
 
 Typical outputs include:
 

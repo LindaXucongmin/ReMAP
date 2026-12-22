@@ -41,19 +41,20 @@ The workflow writes stepwise outputs across nested subdirectories created for ea
 The final products are typically de-isotoped MSI outputs together with intermediate quality-control
 artifacts generated during preprocessing.
 
-A representative output hierarchy looks like:
+With the default profile settings for one sample, the output hierarchy is:
 
 ```text
 data/msi/
 `-- peakpicking_3snr/
-    `-- alignment_60pxperc/
+    `-- alignment_3pxperc/
         `-- matrix_removal/
-            `-- 0.9sc_filtered/
-                `-- intranorm_tic/
-                    `-- internorm_mfc/
-                        `-- outlier_removal/
-                            `-- deisotoped/
+            `-- 500sc_filtered/
+                `-- intranorm_mfc/
+                    `-- deisotoped/
 ```
+
+Multiple samples also use `internorm_mfc/` by default. `outlier_removal/` is optional.
+Each imzML must have a matching `.ibd`. Use a fresh working directory when changing sample sets.
 
 ## Run
 

@@ -1,23 +1,19 @@
-configfile: "config.yaml"
+from pathlib import Path
+import yaml
 
+configfile: "workflows/bridges/msi_segmentation/config.yaml"
 
-rule all:
-    input:
-        "workflows/bridges/msi_segmentation/.done"
+from snakemake.utils import update_config
 
+with open(config["third_party_configfile"], encoding="utf-8") as stream:
+    settings = yaml.safe_load(stream)
+update_config(settings, config)
+config.update(settings)
+config["data"] = config["data_path"]
 
-rule run_third_party_msi_segmentation:
-    output:
-        "workflows/bridges/msi_segmentation/.done"
-    params:
-        third_party_snakefile=config["third_party_snakefile"],
-        configfile=config["third_party_configfile"],
-        data_path=config["data_path"],
-        cores=str(config["cores"]),
-    shell:
-        "snakemake --snakefile {params.third_party_snakefile} "
-        "--cores {params.cores} "
-        "--configfile {params.configfile} "
-        "--config data={params.data_path} "
-        "&& echo done > {output}"
+include: str(Path(config["third_party_snakefile"]).resolve())
+
+rule bridge:
+    default_target: True
+    input: rules.all.input
 

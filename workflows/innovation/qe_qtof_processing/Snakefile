@@ -1,4 +1,16 @@
-configfile: "config.yaml"
+import csv
+from pathlib import Path
+
+configfile: "workflows/innovation/qe_qtof_processing/config.yaml"
+
+
+def spectra(wildcards):
+    with open(config["targets_csv"], encoding="utf-8-sig") as stream:
+        rows = csv.DictReader(stream)
+        required = {"file_name", "name", "formula", "accession"}
+        if not required.issubset(rows.fieldnames or ()):
+            raise ValueError("targets_csv requires file_name,name,formula,accession")
+        return sorted({str(Path(config["input_dir"]) / row["file_name"]) for row in rows})
 
 
 rule all:
@@ -8,7 +20,12 @@ rule all:
 
 rule qe_qtof_target_extract:
     input:
-        targets=config["targets_csv"]
+        runner="workflows/innovation/qe_qtof_processing/scripts/run_qe_qtof_targets.py",
+        extractor="data_processing/qe_qtof/process_data_qe.py",
+        peaks="data_processing/qe_qtof/calculate_peak.py",
+        noise="data_processing/qe_qtof/remove_noise.py",
+        targets=config["targets_csv"],
+        spectra=spectra
     output:
         config["output_summary"]
     params:
@@ -21,14 +38,14 @@ rule qe_qtof_target_extract:
         is_ms1=str(config["is_ms1"]).lower(),
         is_ms2=str(config["is_ms2"]).lower(),
     shell:
-        "python workflows/innovation/qe_qtof_processing/scripts/run_qe_qtof_targets.py "
-        "--targets {input.targets} "
-        "--input-dir {params.input_dir} "
-        "--output-dir {params.output_dir} "
+        "python {input.runner:q} "
+        "--targets {input.targets:q} "
+        "--input-dir {params.input_dir:q} "
+        "--output-dir {params.output_dir:q} "
         "--mode {params.mode} "
         "--ppm-threshold {params.ppm_threshold} "
         "--similarity-threshold {params.similarity_threshold} "
         "--remove-noise {params.remove_noise} "
         "--is-ms1 {params.is_ms1} "
         "--is-ms2 {params.is_ms2} "
-        "--summary {output}"
+        "--summary {output:q}"

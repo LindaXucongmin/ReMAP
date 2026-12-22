@@ -160,8 +160,7 @@ if __name__ == '__main__':
 
     if args.result_dir == '':
         args.result_dir = os.path.join(os.path.dirname(args.imzML))
-    if not os.path.exists(args.result_dir):
-        os.mkdir(args.result_dir)
+    os.makedirs(args.result_dir, exist_ok=True)
 
     # read in data
     sample_num = os.path.basename(args.imzML).split('.')[0]
@@ -239,10 +238,7 @@ if __name__ == '__main__':
 
         bottom_dir = os.path.join(args.result_dir, 'bottomSC')
         top_dir = os.path.join(args.result_dir, 'topSC')
-        if not os.path.exists(bottom_dir):
-            os.mkdir(bottom_dir)
-        if not os.path.exists(top_dir):
-            os.mkdir(top_dir)
+        os.makedirs(bottom_dir, exist_ok=True)
         # print(bottom_dir)
         # print(top_dir)
         with multiprocessing.Pool() as pool:

@@ -15,6 +15,11 @@ The workflow config specifies:
 
 See [`config.yaml`](config.yaml) for the repository-local example.
 
+Public-source paths support `{category}` and `{mode}`. For positive mode, set
+`golden_categories: []` and omit GOLDEN from `db_names`: the curated export is negative-only.
+The existing `min_db_num` is a match-count threshold, not a strict distinct-database count:
+a single spectrum is passed through, and ppm and rounded matches can both contribute.
+
 ## Outputs
 
 For each configured category, the workflow writes:

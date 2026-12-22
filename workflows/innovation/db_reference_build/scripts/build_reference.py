@@ -8,12 +8,13 @@ import yaml
 
 def build_config(cfg: dict, category: str) -> dict:
     db_names = list(cfg["db_names"])
-    all_paths = [cfg["path_templates"][name].format(category=category) for name in db_names]
-
     if category in cfg.get("golden_categories", []):
         if "GOLDEN" not in db_names:
             db_names.append("GOLDEN")
-            all_paths.append(cfg["path_templates"]["GOLDEN"].format(category=category))
+    mode = cfg["ionization_mode"]
+    if "GOLDEN" in db_names and mode != "negative":
+        raise ValueError("GOLDEN is negative-only. Remove GOLDEN and set golden_categories: [] for positive mode.")
+    all_paths = [cfg["path_templates"][name].format(category=category, mode=mode) for name in db_names]
 
     return {
         "ppm_threshold": cfg["ppm_threshold"],
@@ -40,15 +41,18 @@ def main() -> None:
     with cfg_path.open("r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
+    build_reference(build_config(cfg, args.category), args.category)
+
+
+def build_reference(dbminer_cfg: dict, category: str) -> None:
     repo_root = Path(__file__).resolve().parents[4]
     if str(repo_root) not in sys.path:
         sys.path.insert(0, str(repo_root))
 
     from metabolite_db.datasource_integration.DBIntegrateProcess import DbMiner
 
-    dbminer_cfg = build_config(cfg, args.category)
     Path(dbminer_cfg["save_path"]).mkdir(parents=True, exist_ok=True)
-    miner = DbMiner(config=dbminer_cfg, category=args.category)
+    miner = DbMiner(config=dbminer_cfg, category=category)
     miner.process()
 
 

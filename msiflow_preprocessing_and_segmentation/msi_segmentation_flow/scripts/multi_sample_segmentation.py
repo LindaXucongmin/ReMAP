@@ -115,7 +115,7 @@ def extract_binary_imgs(file_dir, file_list, df_data, result_dir):
 
 def umap_groups(imzml_dir, result_dir, clustering='HDBSCAN', min_clusters=50, min_samples=5, method='umap',
                 dist_metric='cosine', n_neighbors=50, min_dist=0.1, n_clusters=10, preembedding=False,
-                preembedding_model='', embedding_model='', dot_size=2, cmap='Spectral'):
+                preembedding_model='', embedding_model='', dot_size=2, cmap='Spectral', samples=None):
     """
     Computes dimensionality reduction (UMAP or t-sne) on multiple imzML files (which must have a common m/z vector)
     of different groups. UMAP/t-sne and clustering result is saved as csv file. Also scatter plots of UMAP/t-sne,
@@ -140,7 +140,7 @@ def umap_groups(imzml_dir, result_dir, clustering='HDBSCAN', min_clusters=50, mi
     #     df = utils.get_combined_dataframe_from_group_files(group_file_path, group_files_dict[group])
     #     df_combined = df_combined.append(df, ignore_index=True)
     #     print("found {} files for {}".format(len(group_files_dict[group]), group))
-    file_list = [f for f in os.listdir(imzml_dir) if f.endswith('.imzML')]
+    file_list = [name + '.imzML' for name in samples] if samples else [f for f in os.listdir(imzml_dir) if f.endswith('.imzML')]
     df_combined = utils.get_combined_dataframe_from_files(imzml_dir, file_list, groups=True)
     df_meta_data = df_combined.iloc[:, :4]
     spec_data = df_combined.iloc[:,4:].to_numpy()
@@ -247,7 +247,8 @@ def umap_groups(imzml_dir, result_dir, clustering='HDBSCAN', min_clusters=50, mi
     # plot results
 
     # individual scatterplot for each group
-    group_colors = ['tab:orange', 'tab:blue']
+    group_colors = (['tab:orange', 'tab:blue'][:len(groups)] if len(groups) <= 2
+                    else sns.color_palette('husl', len(groups)))
     for i, group in enumerate(result_groups_dict.keys()):
         df_group = result_groups_dict.get(group)
         sns.scatterplot(x=col_1, y=col_2, hue='sample', data=df_group, legend='full', linewidth=0, s=dot_size)
@@ -286,10 +287,8 @@ def umap_groups(imzml_dir, result_dir, clustering='HDBSCAN', min_clusters=50, mi
 
     # create hyperspectral visualization according to clusters
     'saving hyperstpectral visualizations....'
-    for group in groups:
-        group_file_list = [f for f in file_list if group in f]
-        plot_clustered_imgs(file_dir=imzml_dir, file_list=group_file_list, df_data=df_result, result_dir=result_dir)
-        extract_binary_imgs(file_dir=imzml_dir, file_list=group_file_list, df_data=df_result, result_dir=result_dir)
+    plot_clustered_imgs(file_dir=imzml_dir, file_list=file_list, df_data=df_result, result_dir=result_dir)
+    extract_binary_imgs(file_dir=imzml_dir, file_list=file_list, df_data=df_result, result_dir=result_dir)
 
 
     # scatterplots of complete data
@@ -297,7 +296,7 @@ def umap_groups(imzml_dir, result_dir, clustering='HDBSCAN', min_clusters=50, mi
     plt.title('All data colored by sample no.')
     plt.savefig(os.path.join(result_dir, 'combined_2D_'+method+'_colored_by_sample.png'), dpi=300)
     plt.close()
-    sns.scatterplot(x=col_1, y=col_2, hue='group', data=df_result, legend='full', linewidth=0, palette=['darkorange', 'steelblue'], s=dot_size)
+    sns.scatterplot(x=col_1, y=col_2, hue='group', data=df_result, legend='full', linewidth=0, palette=group_colors, s=dot_size)
     plt.title('All data colored by group')
     plt.xlim([0, 1])
     plt.ylim([0, 1])
@@ -345,6 +344,7 @@ def umap_groups(imzml_dir, result_dir, clustering='HDBSCAN', min_clusters=50, mi
     # individual scatterplot for each group
     for group in result_groups_dict.keys():
         df_group = result_groups_dict.get(group)
+        is_labeled = df_group['label'] != -1
         # print(df_group)
         sns.scatterplot(x=col_1, y=col_2, data=df_group[~is_labeled], legend=leg, linewidth=0,
                         s=dot_size, c=df_group[~is_labeled]['label_color'])
@@ -375,6 +375,7 @@ if __name__ == '__main__':
     parser.add_argument('-embedding_model', type=str, default='', help='model of embedding')
     parser.add_argument('-dot_size', type=float, default=0.5, help='sot size for scatter plots')
     parser.add_argument('-cmap', type=str, default='Spectral', help='cmap')
+    parser.add_argument('-samples', nargs='+', help='Sample stems for this batch')
     args = parser.parse_args()
 
     if args.result_dir == '':
@@ -388,7 +389,7 @@ if __name__ == '__main__':
 
     print('saving results to ', args.result_dir)
 
-    umap_groups(imzml_dir=args.imzML_dir, result_dir=args.result_dir, method=args.method, dist_metric=args.dist_metric,
+    umap_groups(imzml_dir=args.imzML_dir, samples=args.samples, result_dir=args.result_dir, method=args.method, dist_metric=args.dist_metric,
                 n_neighbors=args.n_neighbors, min_dist=args.min_dist,
                 clustering=args.clustering_method, min_clusters=args.min_cluster_size, min_samples=args.min_samples,
                 n_clusters=args.n_clusters, preembedding=args.preembedding, preembedding_model=args.preembedding_model,

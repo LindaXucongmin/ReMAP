@@ -20,7 +20,12 @@ available in your environment, because the QE/QTOF datasets are not distributed 
 The workflow writes:
 
 - extracted per-target artifacts under `output_dir`;
-- a summary JSON file at `output_summary`.
+- a summary JSON file at `output_summary` with the configured mode and MS1/MS2 peaks for each target.
+
+For negative-mode GOLDEN input, set `qe_scan_info_path` to this summary and
+`qtof_scan_info_path: null` when both instruments are in one batch. A target can
+contribute MS1, MS2 or both. Regenerate legacy summaries without a mode field;
+archived negative-mode per-target scan directories are still supported.
 
 In the default example config, these live under `outputs/data_processing/qe_qtof/`.
 

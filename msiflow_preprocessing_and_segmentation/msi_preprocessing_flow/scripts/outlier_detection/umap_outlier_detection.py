@@ -24,19 +24,18 @@ if __name__ == '__main__':
                         help='sample pixel percentage which must be covered by sample-specific cluster pixels to be considered a outlier sample, default=50')
     parser.add_argument('-remove_sample_outliers', type=int, default=0, help='set to 1 to remove sample outliers, default=0')
     parser.add_argument('-remove_ssc', type=lambda x: utils.booltoint(x), default=1, help='set to True to remove SSC, default=1')
+    parser.add_argument('-samples', nargs='+', help='Sample stems for this batch')
     args = parser.parse_args()
 
-    imzML_files = [f.split('.')[0] for f in os.listdir(args.imzML_dir) if f.endswith('.imzML')]
+    imzML_files = args.samples or [f.split('.')[0] for f in os.listdir(args.imzML_dir) if f.endswith('.imzML')]
 
     # create directories to save results
     if args.result_dir == '':
         args.result_dir = os.path.join(args.imzML_dir, "outlier_removal")
-    if not os.path.exists(args.result_dir):
-        os.mkdir(args.result_dir)
+    os.makedirs(args.result_dir, exist_ok=True)
 
     qc_dir = os.path.join(args.result_dir, 'quality_control')
-    if not os.path.exists(qc_dir):
-        os.mkdir(qc_dir)
+    os.makedirs(qc_dir, exist_ok=True)
 
     df = pd.read_csv(args.umap_cluster_file)
     clusters = np.unique(df['label'].to_numpy())

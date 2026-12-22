@@ -9,7 +9,7 @@ pd.options.mode.chained_assignment = None  # default='warn'
 def merge_files(base_df, file_dir, file_list):
     for fl in file_list:
         fl_df = pd.read_csv(os.path.join(file_dir, fl), index_col=0)
-        fl_name = fl.split('_')[0] + '_' + fl.split('_')[1]
+        fl_name = fl.removesuffix('_sc.csv')
         fl_df.rename(columns={"Spatial coherence": fl_name}, inplace=True)
         base_df = pd.merge(base_df, fl_df, left_index=True, right_index=True)
     return base_df
@@ -22,12 +22,13 @@ if __name__ == '__main__':
     parser.add_argument('out_dir', type=str, help='output directory')
     parser.add_argument('-thr', type=int, default=100, help='spatial coherence threshold')
     parser.add_argument('-sum', type=str, default='mean', help='how to summarize over all sc values')
+    parser.add_argument('-sc_files', nargs='+', help='Use only these sample SC files')
     args = parser.parse_args()
 
-    # read in data
-    imzML_files = [file for file in os.listdir(args.imzML_dir) if file.endswith('.imzML')]
-    #imzML_files = np.array(sorted(imzML_files, key=lambda x: int(x.split('.')[0][-2:])))
-    sc_files = [file for file in os.listdir(args.dir) if file.endswith('_sc.csv')]
+    sc_files = ([os.path.basename(path) for path in args.sc_files] if args.sc_files else
+                [file for file in os.listdir(args.dir) if file.endswith('_sc.csv')])
+    if not sc_files:
+        raise ValueError(f"No spatial coherence files in {args.dir}")
 
     df = pd.read_csv(os.path.join(args.dir, sc_files[0]))
     mzs = df.iloc[:, 0].to_numpy()

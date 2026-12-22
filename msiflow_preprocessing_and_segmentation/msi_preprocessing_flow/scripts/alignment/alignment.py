@@ -47,6 +47,8 @@ def pmatch_nn(refmz, mz, maxshift):
     # count how many peaks are mapped to one ref m/z
     refmzidcs = np.unique(mzindcs[filtindcs])
     refmzidcs = np.asarray(refmzidcs)
+    if not refmzidcs.size:
+        return refmzidcs, filtindcs
     mzbins = np.hstack([np.min(refmzidcs) - 0.5, refmzidcs.flatten() + .5])
     freq = np.histogram(mzindcs[filtindcs], bins=mzbins)
     mzrepidcs = refmzidcs[freq[0].astype(int) > 1]  # indices of refmz which has multiple mappings
@@ -96,14 +98,13 @@ if __name__ == '__main__':
     parser.add_argument('imzML_fl', type=str, help='imzMl file')
     parser.add_argument('refmz', type=str, help='reference file as numpy array')
     parser.add_argument('-result_dir', type=str, default='', help='directory to store result, default \'\' to save results to directory called alignment')
-    parser.add_argument('-max_shift', type=float, default=0.05, help='max mass shift in Da, default=0.05')
+    parser.add_argument('-max_shift', type=float, default=0.1, help='max mass shift in Da, default=0.1')
     parser.add_argument('-debug', type=bool, default=False, help='set to True for debugging')
     args = parser.parse_args()
 
     if args.result_dir == '':
         args.result_dir = os.path.join(os.path.dirname(args.imzML_fl), "alignment")
-        if not os.path.exists(args.result_dir):
-            os.mkdir(args.result_dir)
+    os.makedirs(args.result_dir, exist_ok=True)
 
     all_mzs = []
     all_ints = []
@@ -118,10 +119,6 @@ if __name__ == '__main__':
             mzs, intensities = p.getspectrum(idx)
             mzs = mzs.astype(np.float32)
             #cmz_intensities = get_ints_for_cmz(cmz, mzs, intensities)
-
-            # print(args)
-            # print(args.max_shift)
-            args.max_shift = 0.1
 
             cmz_idx, matchmz_idx = pmatch_nn(cmz, mzs, args.max_shift)
             cmz_intensities = np.zeros(cmz.shape)

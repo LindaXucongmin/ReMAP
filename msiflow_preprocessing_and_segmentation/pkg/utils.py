@@ -169,6 +169,18 @@ def get_mean_spectrum(p, plot=False, save=False):
     return mz_sum, int_sum
 
 
+def _aligned_axis(axis, mzs, intensities, filename, idx):
+    if len(mzs) != len(intensities):
+        raise ValueError(f"{filename}: m/z and intensity lengths differ at pixel {idx}")
+    if axis is None:
+        if not len(mzs) or not np.isfinite(mzs).all():
+            raise ValueError(f"{filename}: empty or invalid m/z axis at pixel {idx}")
+        return mzs
+    if not np.array_equal(axis, mzs):
+        raise ValueError(f"{filename}: m/z axis differs at pixel {idx}; align spectra before stacking")
+    return axis
+
+
 def get_combined_dataframe_from_files(file_dir, file_list, multi_index=False, groups=False):
     """
     Creates one pandas data frame of multiple imzML files.
@@ -184,20 +196,25 @@ def get_combined_dataframe_from_files(file_dir, file_list, multi_index=False, gr
     pixel = []
     file_names = []
     group_names = []
+    mzs = None
+    if not file_list:
+        raise ValueError(f"No imzML files to combine in {file_dir}")
     print("reading data files from {}".format(file_dir))
     for idx, img_fl in enumerate(tqdm(file_list)):
         # print("----------------------")
         # print(os.path.join(file_dir, img_fl))
         p = ImzMLParser(os.path.join(file_dir, img_fl))
         filename = img_fl.split('.')[0]
-        file_list = [filename for i in range(len(p.coordinates))]
-        file_names.extend(file_list)
+        if not p.coordinates:
+            raise ValueError(f"No spectra in {img_fl}")
+        file_names.extend([filename] * len(p.coordinates))
         if groups:
             groupname = img_fl.split('_')[0]  # expects file named accordingly: group_sampleno.imzML
             group_list = [groupname for i in range(len(p.coordinates))]
             group_names.extend(group_list)
         for idx, (x, y, z) in enumerate(p.coordinates):
-            mzs, sp = p.getspectrum(idx)
+            axis, sp = p.getspectrum(idx)
+            mzs = _aligned_axis(mzs, axis, sp, img_fl, idx)
             spectra.append(sp)
             pixel.append([x, y, z])
     pixel = np.array(pixel)
@@ -305,15 +322,18 @@ def get_spectra_coords_arrays(imzML_file):
 
     spectra = []
     coords = []
+    mzs = None
+    if not p.coordinates:
+        raise ValueError(f"No spectra in {imzML_file}")
     for idx, (x, y, z) in enumerate(p.coordinates):
-        mzs, intensities = p.getspectrum(idx)
-        mzs = mzs.astype(np.float32)
+        axis, intensities = p.getspectrum(idx)
+        mzs = _aligned_axis(mzs, axis, intensities, imzML_file, idx)
         spectra.append(intensities)
         coords.append([x, y])
     spectra = np.vstack(spectra)
     coords = np.array(coords)
 
-    return spectra, coords, mzs
+    return spectra, coords, mzs.astype(np.float32)
 
 
 def get_dataframe_from_imzML(imzML_file, multi_index=False, get_coords=False):

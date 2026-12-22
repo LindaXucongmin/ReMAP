@@ -5,6 +5,7 @@ Collect GNPS MS2 spectra and map them to HMDB metabolite IDs.
 from pyteomics import mass
 import numpy as np
 import json_tricks
+from collections import Counter
 import json
 import os
 
@@ -46,12 +47,9 @@ def process(
     # Precompute lookup structures to avoid repeated work
     hmdb_index = {}
     for x in hmdb_data:
-        inchi_norm = x["inchi"].lower()
-        inchikey_norm = x["inchikey"].lower()
-        if inchi_norm not in hmdb_index:
-            hmdb_index[inchi_norm] = x
-        if inchikey_norm not in hmdb_index:
-            hmdb_index[inchikey_norm] = x
+        for key in (x.get("inchi"), x.get("inchikey")):
+            if key:
+                hmdb_index.setdefault(key.lower(), x)
 
     category_set = set(category)
     mass_cache = {}  # Cache mass-calculation results
@@ -59,65 +57,41 @@ def process(
     # Initialize containers
     all_data = []
     negative_data, positive_data = {}, {}
-    nega_num, pos_num = 0, 0
+    scan_counts = Counter()
 
     all_accessions = set()
     accession_num = 0
     positive_num, negative_num = 0, 0  # Track how many metabolites pass filtering in positive and negative ion mode
 
-    go_on = False
-    is_peak = False
-    status = None
-    smiles = None
-    inchi = None
-
     positive_addcut_list = ['M+H', '[M+H]', '[M+H]+', 'M+H]']
     negative_addcut_list = ['M-H', 'M-H-', '[M-H]', '[M-H]-', 'M-H1']
 
-    # Read the MGF file
-    with open(raw_data_path) as f:
+    status = adduct = inchi = smiles = None
+    mzs, intensities = [], []
+    with open(raw_data_path, encoding="utf-8") as f:
         for line in tqdm(f):
             line = line.strip()
-
-            # Parse ion mode
-            if line.startswith("IONMODE"):
-                if "positive" in line.lower():
-                    status = "positive"
-                elif "negative" in line.lower():
-                    status = "negative"
-
-            # Parse sample name
+            if not line:
+                continue
+            if line == "BEGIN IONS":
+                status = adduct = inchi = smiles = None
+                mzs, intensities = [], []
+            elif line.startswith("IONMODE="):
+                status = line.split("=", 1)[1].lower()
             elif line.startswith("NAME="):
-                addcut = line.replace("NAME=", "").split()[-1].strip()
-                if addcut in negative_addcut_list and status == "negative":
-                    go_on = True
-                elif addcut in positive_addcut_list and status == "positive":
-                    go_on = True
-
-            # Parse InChI
-            elif line.startswith("INCHI=") and "INCHIAUX" not in line:
-                inchi = line.replace("INCHI=", "")
-
-            # Parse SMILES
+                adduct = line.split()[-1].split("=")[-1]
+            elif line.startswith("INCHI="):
+                inchi = line.split("=", 1)[1]
             elif line.startswith("SMILES="):
-                smiles = line.replace("SMILES=", "")
-
-            # Start reading peak data after SCANS
-            elif line.startswith("SCANS"):
-                is_peak = True
-                mzs = []
-                intensities = []
-
-            # Read peak values
-            elif is_peak and go_on and not line.startswith("SCANS") and not line.startswith("END"):
+                smiles = line.split("=", 1)[1]
+            elif line[0].isdigit():
                 parts = line.split()
                 mzs.append(float(parts[0]))
                 intensities.append(float(parts[1]))
-
-            # Handle END and finalize the current record
-            elif line.startswith("END"):
-                is_peak = False
-                go_on = False
+            elif line == "END IONS":
+                allowed = {"negative": negative_addcut_list, "positive": positive_addcut_list}
+                if adduct not in allowed.get(status, []):
+                    continue
                 nums = np.array([len(str(mz).split(".")[1]) for mz in mzs if "." in str(mz)])
 
                 # Skip the record if no valid InChI is available or the value is 'N/A'
@@ -157,20 +131,11 @@ def process(
                                 'status': status,
                                 'spectrum': [list(mzs), list(intensities)]})
                             
-                            if "neg" in status:
-                                if accessions[0] not in negative_data:
-                                    nega_num = 1
-                                    negative_data[accessions[0]] = [list(mzs), list(intensities)]
-                                else:
-                                    nega_num = nega_num + 1
-                                    negative_data[accessions[0]+f"_{nega_num}"] = [list(mzs), list(intensities)]
-                            else:
-                                if accessions[0] not in positive_data:
-                                    pos_num = 1
-                                    positive_data[accessions[0]] = [list(mzs), list(intensities)]
-                                else:
-                                    pos_num = pos_num + 1
-                                    positive_data[accessions[0]+f"_{pos_num}"] = [list(mzs), list(intensities)]
+                            spectra = negative_data if status == "negative" else positive_data
+                            scan_counts[status, accession] += 1
+                            number = scan_counts[status, accession]
+                            key = accession if number == 1 else f"{accession}_{number}"
+                            spectra[key] = [list(mzs), list(intensities)]
                             
 
                             # Track unique accessions
@@ -203,7 +168,7 @@ def main():
     import yaml
 
     parser = argparse.ArgumentParser(description="GNPS MS2 data processing utility")
-    parser.add_argument("--config", type=str, help="Path to the YAML configuration file")
+    parser.add_argument("--config", required=True, type=str, help="Path to the YAML configuration file")
     args = parser.parse_args()
 
     if args.config and os.path.exists(args.config):
@@ -216,9 +181,9 @@ def main():
             with open(category_map_path, "r", encoding="utf-8") as f:
                 data_dict = json.load(f)
         else:
-            print("Warning: category mapping file was not found, so category filtering cannot proceed.")
-            return
+            raise FileNotFoundError(f"Category mapping missing: {category_map_path}")
 
+        os.makedirs(cfg["save_path"], exist_ok=True)
         for category_name, category_ids in data_dict.items():
             print(f"Now processing GNPS MS2 fragments for category: {category_name}")
             process(
@@ -233,7 +198,7 @@ def main():
                 filter_category=cfg.get("filter_category", True),
             )
     else:
-        print("Please provide a valid --config argument.")
+        parser.error(f"Configuration file not found: {args.config}")
 
 
 if __name__ == "__main__":

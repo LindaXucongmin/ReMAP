@@ -27,13 +27,13 @@ def main() -> None:
     args = parser.parse_args()
 
     repo_root = Path(__file__).resolve().parents[4]
-    qe_qtof_dir = repo_root / "data_processing" / "qe_qtof"
-    if str(qe_qtof_dir) not in sys.path:
-        sys.path.insert(0, str(qe_qtof_dir))
+    sys.path.insert(0, str(repo_root))
+    from data_processing.qe_qtof.process_data_qe import process_spectra
 
-    from process_data_qe import process_spectra
-
-    targets = pd.read_csv(args.targets)
+    targets = pd.read_csv(args.targets, dtype=str)
+    columns = ["file_name", "name", "formula", "accession"]
+    if targets.empty or targets[columns].isna().any().any():
+        raise ValueError("Each target needs a file name, name, formula and accession.")
     input_dir = Path(args.input_dir)
     output_dir = Path(args.output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -45,6 +45,8 @@ def main() -> None:
     remove_noise = to_bool(args.remove_noise)
     is_ms1 = to_bool(args.is_ms1)
     is_ms2 = to_bool(args.is_ms2)
+    if not (is_ms1 or is_ms2):
+        raise ValueError("Enable at least one of is_ms1 and is_ms2.")
 
     results = []
     for _, row in targets.iterrows():
@@ -82,15 +84,16 @@ def main() -> None:
                 "accession": str(row["accession"]),
                 "file_name": file_name,
                 "formula": formula,
+                "mode": args.mode,
                 "target_mz": target_mz,
-                "rt": rt,
-                "ms1_scan": list(zip(mz1, intensity1)),
-                "ms2_scan": list(zip(mz2, intensity2)),
+                "rt": float(rt) if pd.api.types.is_scalar(rt) else None,
+                "ms1_scan": [(float(m), float(i)) for m, i in zip(mz1, intensity1, strict=True)],
+                "ms2_scan": [(float(m), float(i)) for m, i in zip(mz2, intensity2, strict=True)],
             }
         )
 
     with summary_path.open("w", encoding="utf-8") as f:
-        json.dump(results, f, ensure_ascii=False, indent=2)
+        json.dump(results, f, ensure_ascii=False, indent=2, allow_nan=False)
 
 
 if __name__ == "__main__":

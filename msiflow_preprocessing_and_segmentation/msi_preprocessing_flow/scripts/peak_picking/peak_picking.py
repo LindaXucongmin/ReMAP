@@ -10,7 +10,6 @@ from pyimzml.ImzMLWriter import ImzMLWriter
 import warnings
 import os
 import pandas as pd
-from imzy import get_reader
 
 warnings.filterwarnings('ignore', module='pyimzml')
 
@@ -24,13 +23,14 @@ def peak_pick(x, y, outdir, snr_thr=3, window_size=11, order=3, smooth=1, plot=0
 
     # find peaks
     peaks, _ = find_peaks(smoothed_y)
+    if peaks.size == 0:
+        return x[:0], smoothed_y[:0], smoothed_y
     x_peaks = x[peaks]
     y_peaks = smoothed_y[peaks]
 
     # filter peaks based on SNR where noise is MAD
     mad = np.median(np.absolute(y_peaks - np.median(y_peaks)))
-    snr = y_peaks / mad
-    idx_above_snr_thr = snr >= snr_thr
+    idx_above_snr_thr = (y_peaks / mad >= snr_thr) if mad else (y_peaks > 0)
 
     y_peaks_above_snr = y_peaks[idx_above_snr_thr]
     x_peaks_above_snr = x_peaks[idx_above_snr_thr]
@@ -52,6 +52,7 @@ def peak_pick(x, y, outdir, snr_thr=3, window_size=11, order=3, smooth=1, plot=0
 def peak_picking(path, outdir, snr_thr=3, window_size=11, order=3, smooth=1, quant=0, plot=0):
     # pixel-wise peak picking on raw data saved as .d
     if os.path.splitext(path)[1] == '.d':
+        from imzy import get_reader
         # read .d data
         reader = get_reader(path)
         indices = reader.mz_index
@@ -68,12 +69,12 @@ def peak_picking(path, outdir, snr_thr=3, window_size=11, order=3, smooth=1, qua
                 #x_centroid = reader.index_to_mz(1, indices_centroid)
 
                 # perform peak picking on pixel spectrum
-                x_peaks, y_peaks, y_smoothed = peak_pick(x_profile, y_profile, snr_thr, window_size, order, smooth, plot)
+                x_peaks, y_peaks, y_smoothed = peak_pick(x_profile, y_profile, os.path.join(outdir, f"{i}.png"), snr_thr, window_size, order, smooth, plot)
 
                 writer.addSpectrum(x_peaks, y_peaks, (reader._xyz_coordinates[i][0], reader._xyz_coordinates[i][1], reader._xyz_coordinates[i][2]))
 
     # peak picking on summerized spectrum saved as .csv file
-    if os.path.splitext(path)[1] == '.csv':
+    elif os.path.splitext(path)[1] == '.csv':
         # read summerized spectrum from .csv file
         df = pd.read_csv(path, index_col=0)
         x = df.index.to_numpy().astype(np.float32)
@@ -103,6 +104,7 @@ def peak_picking(path, outdir, snr_thr=3, window_size=11, order=3, smooth=1, qua
         # read imzML data
         p = ImzMLParser(path)
         print(path)
+        skipped = 0
 
         # write peak picked pixel spectrum
         with ImzMLWriter(os.path.join(outdir, os.path.basename(path).split('.')[0] + '.imzML')) as writer:
@@ -115,7 +117,14 @@ def peak_picking(path, outdir, snr_thr=3, window_size=11, order=3, smooth=1, qua
                 # perform peak picking on pixel spectrum
                 x_peaks, y_peaks, y_smoothed = peak_pick(x, y, os.path.join(outdir, f"{idx}.png"), snr_thr, window_size, order, smooth, plot)
 
+                if not x_peaks.size:
+                    skipped += 1
+                    continue
                 writer.addSpectrum(x_peaks, y_peaks, (x_coord, y_coord, z_coord))
+            if skipped:
+                print(f"Omitted {skipped} pixels with no peaks above SNR {snr_thr}")
+            if skipped == len(p.coordinates):
+                raise ValueError(f"No peaks retained for {path} at SNR {snr_thr}")
 
 
 if __name__ == '__main__':
@@ -133,8 +142,7 @@ if __name__ == '__main__':
 
     if args.out_dir == '':
         args.out_dir = os.path.abspath(os.path.join(os.path.dirname(args.input), 'peakpicking'))
-    if not os.path.exists(args.out_dir):
-        os.mkdir(args.out_dir)
+    os.makedirs(args.out_dir, exist_ok=True)
 
     peak_picking(args.input, args.out_dir, args.snr, args.window_size, args.order, args.smooth, args.quant, args.plot)
 

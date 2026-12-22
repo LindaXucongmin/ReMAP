@@ -16,9 +16,9 @@ gnps_raw_mgf_path: "data/raw/gnps_data/ALL_GNPS.mgf"
 gnps_smiles_to_inchikey_path: "data/raw/gnps_data/gnps_smiles_to_inchikey.json"
 
 # --- Used by GOLDENDBprocess.py ---
-mzcloud_neg_path: "data/raw/mzcloud_data/mzcloud_neg_endogenous_frag.json"
-qe_scan_info_path: "data/raw/expr_ms2data/qe_scan_info"
-qtof_scan_info_path: "data/raw/expr_ms2data/qtof_scan_info"
+# One mixed negative-mode workflow summary, or two legacy scan_info directories.
+qe_scan_info_path: "outputs/data_processing/qe_qtof/summary.json"
+qtof_scan_info_path: null
 
 # --- Algorithm parameters ---
 ppm_threshold: 20

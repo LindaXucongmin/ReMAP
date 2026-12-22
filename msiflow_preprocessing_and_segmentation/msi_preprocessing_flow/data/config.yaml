@@ -17,7 +17,7 @@ alignment:
   num_pixel_percentage: 100
   mz_resolution: 0.005
   pixel_percentage: 3
-  max_shift: 0.01
+  max_shift: 0.1  # Da; preserve the effective tolerance previously hard-coded in alignment.py
 
 matrix_removal:
   clustering: True

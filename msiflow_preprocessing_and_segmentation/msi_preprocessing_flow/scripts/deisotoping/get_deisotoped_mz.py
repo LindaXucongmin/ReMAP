@@ -1,7 +1,6 @@
 from urllib.request import urlretrieve
 import argparse
 import numpy as np
-# from pyopenms import *
 import os
 from pyimzml.ImzMLParser import ImzMLParser
 import matplotlib.pyplot as plt
@@ -29,15 +28,18 @@ if __name__ == '__main__':
     parser.add_argument('-max_isotopes', type=int, default=6, help='maximum number of expected isotope peaks')
     parser.add_argument('-decreasing_model', type=bool, default=True, help='set to True to use decreasing model')
     parser.add_argument('-debug', type=bool, default=False, help='set to True for debugging')
+    parser.add_argument('-samples', nargs='+', help='Sample stems for this batch')
     args = parser.parse_args()
 
     if args.result_dir == '':
         args.result_dir = os.path.join((args.imzML_dir), "deisotoped")
-    if not os.path.exists(args.result_dir):
-        os.mkdir(args.result_dir)
+    os.makedirs(args.result_dir, exist_ok=True)
 
-    imzML_files = [f for f in os.listdir(args.imzML_dir) if os.path.isfile(os.path.join(args.imzML_dir, f))
-                   and f.endswith('.imzML')]
+    if args.samples:
+        imzML_files = [name + '.imzML' for name in args.samples]
+    else:
+        imzML_files = [f.name for f in os.scandir(args.imzML_dir)
+                       if f.is_file() and f.name.endswith('.imzML')]
 
     # print(args.imzML_dir, imzML_files)
     comb_df = get_combined_dataframe_from_files(args.imzML_dir, imzML_files, multi_index=True)
@@ -54,6 +56,7 @@ if __name__ == '__main__':
     ints_copy = ints
 
     if args.openMS == 1:
+        from pyopenms import Deisotoper, MSSpectrum
         spectrum = MSSpectrum()
         spectrum.set_peaks([mzs, ints])
 
@@ -78,7 +81,8 @@ if __name__ == '__main__':
         Deisotoper.deisotopeAndSingleCharge(spectrum, tolerance, ppm, min_charge, max_charge, keep_only_deisotoped,
                                             min_isotopes, max_isotopes,
                                             make_single_charged, annotate_charge, annotate_iso_peak_count,
-                                            use_decreasing_model, start_intensity_check, add_up_intensity)
+                                            use_decreasing_model, start_intensity_check, add_up_intensity,
+                                            False)  # annotate_features (OpenMS 3.4)
         # print(spectrum.size())
 
         spectrum_deiso = MSSpectrum()
@@ -145,6 +149,9 @@ if __name__ == '__main__':
         plt.show()
 
     # print(os.path.join(args.result_dir, 'deiso_mz.npy'))
+    if not len(mzs_deiso):
+        raise ValueError(f"No peaks retained by deisotoping in {args.imzML_dir}; "
+                         "check the input spectrum and isotope criteria. No fallback was applied.")
     np.save(os.path.join(args.result_dir, 'deiso_mz.npy'), np.asarray(mzs_deiso))
 
 

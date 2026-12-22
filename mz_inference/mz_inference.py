@@ -10,25 +10,46 @@ from collections import defaultdict
 import os
 import json
 from tqdm import tqdm
-import re
+from pathlib import Path
 import logging
 import yaml
-import pandas as pd
 from scipy import stats
 import matplotlib.pyplot as plt
-from sklearn.metrics.pairwise import cosine_similarity
 
 import sys
 # Add the repository root to sys.path so local modules can be imported
-root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+root = str(Path(__file__).resolve().parents[1])
 if root not in sys.path:
     sys.path.insert(0, root)
 
-try:
-    from fig_draw import DotMz, Pie
-    HAS_FIG_DRAW = True
-except ImportError:
-    HAS_FIG_DRAW = False
+
+def read_aligned_msi(path, with_intensity):
+    """Read a shared mass axis and keep intensities in measured pixel order."""
+    from pyimzml.ImzMLParser import ImzMLParser
+
+    with open(Path(path).with_suffix(".ibd"), "rb") as binary:
+        reader = ImzMLParser(str(path), ibd_file=binary)
+        if not reader.coordinates:
+            raise ValueError(f"No pixels in {path}")
+        axis, first = reader.getspectrum(0)
+        if not axis.size or not np.isfinite(axis).all() or np.any(axis <= 0):
+            raise ValueError(f"Expected a nonempty, positive, finite m/z axis in {path}")
+        if np.unique(axis).size != axis.size:
+            raise ValueError("Duplicate m/z values. Align the sample before inference.")
+        observed = np.zeros(len(axis), dtype=bool)
+        if with_intensity:
+            matrix = np.empty((len(reader.coordinates), len(axis)), dtype=first.dtype)
+        for i in range(len(reader.coordinates)):
+            mz, signal = reader.getspectrum(i)
+            if not np.array_equal(mz, axis) or len(signal) != len(axis):
+                raise ValueError(f"Pixel {i} has a different m/z axis. Run MSI alignment first.")
+            if not np.isfinite(signal).all():
+                raise ValueError(f"Non-finite intensity in pixel {i}")
+            observed |= signal > 0
+            if with_intensity:
+                matrix[i] = signal
+    images = {float(m): matrix[:, j] for j, m in enumerate(axis)} if with_intensity else None
+    return axis[observed].tolist(), images
 
 
 class InferanceDataProcessor:
@@ -86,16 +107,39 @@ class InferanceDataProcessor:
 
     def load_sample_data(self):
         """Load the sample-side m/z array and MSI payload."""
-        mz_path = self.data_paths.get('mz_array')
-        if mz_path:
-            with open(mz_path, 'r') as f:
-                self.raw_data = json.load(f)
-        
-        msi_path = self.data_paths.get('msi_data')
-        if msi_path:
-            # with open(msi_path, 'r') as f:
-            #     self.msi = json.load(f)
-            ???
+        mz_path = Path(self.data_paths['mz_array'])
+        need_images = self.msi_filter or self.second_modify
+        msi_path = Path(self.data_paths.get('msi_data') or mz_path)
+        if mz_path.suffix.lower() == ".imzml":
+            values, self.msi = read_aligned_msi(mz_path, need_images and mz_path == msi_path)
+        else:
+            with mz_path.open(encoding="utf-8") as stream:
+                data = json.load(stream)
+            if isinstance(data, dict) and "mz_array" not in data:
+                raise ValueError("Expected a JSON array or an object containing mz_array")
+            values = data["mz_array"] if isinstance(data, dict) else data
+        mzs = np.asarray(values, dtype=float)
+        if mzs.ndim != 1 or not mzs.size or not np.all(np.isfinite(mzs) & (mzs > 0)):
+            raise ValueError("Expected a nonempty array of positive, finite m/z values.")
+        # Preserve sample order for tied ppm matches.
+        self.raw_data = {"mz_array": list(dict.fromkeys(mzs.tolist()))}
+        if need_images and self.msi is None:
+            if not self.data_paths.get("msi_data"):
+                raise ValueError("For JSON masses, provide data_paths.msi_data or disable msi_filter and second_modify")
+            if msi_path.suffix.lower() == ".imzml":
+                _, self.msi = read_aligned_msi(msi_path, True)
+            else:
+                with msi_path.open(encoding="utf-8") as stream:
+                    images = json.load(stream)
+                if not isinstance(images, dict):
+                    raise ValueError("Expected a JSON mapping from m/z to pixel intensities")
+                self.msi = {float(m): np.asarray(img, dtype=float) for m, img in images.items()}
+                shapes = {img.shape for img in self.msi.values()}
+                if len(shapes) != 1 or any(img.ndim == 0 or not img.size or not np.isfinite(img).all()
+                                           for img in self.msi.values()):
+                    raise ValueError("MSI intensity arrays must be nonempty, finite and have the same shape")
+        if need_images and not set(mzs).issubset(self.msi):
+            raise ValueError("MSI intensities must cover every requested m/z.")
 
     def process(self):
         """Run the main processing workflow in the original algorithm order."""
@@ -114,9 +158,9 @@ class InferanceDataProcessor:
 
         processed_data = self.processed_data
         print(
-            f"Final counts: {len(processed_data["only_M"])} metabolite-only m/z values,",
-            f"{len(processed_data["M_and_F"])} m/z values that are both metabolites and fragments,",
-            f"and {len(processed_data["only_F"])} fragment-only m/z values.")
+            f"Final counts: {len(processed_data['only_M'])} metabolite-only m/z values,",
+            f"{len(processed_data['M_and_F'])} m/z values that are both metabolites and fragments,",
+            f"and {len(processed_data['only_F'])} fragment-only m/z values.")
         
         self.save_data()
 
@@ -130,18 +174,22 @@ class InferanceDataProcessor:
         mzs = self.raw_data.get('mz_array', [])
         reference = self.reference
         matches = defaultdict(list)
-        num_frag, num_meta = 0, 0
+        # Search sorted masses but retain reference order for tied candidates.
+        index = sorted((v, i) for i, node in enumerate(reference["nodes"]) for v in node["values"])
+        masses = np.asarray([v for v, _ in index])
         for mz in tqdm(mzs, desc="Matching m/zs"):
-            for node in reference["nodes"]:
-                frag_values = np.array(node["values"])
+            delta = mz * self.ppm_threshold / 1e6
+            lo = masses.searchsorted(np.nextafter(mz - delta, -np.inf))
+            hi = masses.searchsorted(np.nextafter(mz + delta, np.inf), side="right")
+            for i in sorted({i for _, i in index[lo:hi]}):
+                node = reference["nodes"][i]
+                frag_values = np.asarray(node["values"])
                 ppm = np.abs(frag_values - mz) / mz * 1e6
                 if np.min(ppm) <= self.ppm_threshold:
                     node_match = node.copy()
                     node_match["match_node_mz"] = frag_values[ppm == np.min(ppm)][0]
                     node_match["match_ppm_value"] = np.min(ppm)
                     matches[str(mz)].append(node_match)
-                    if node_match["origin"] == "fragment": num_frag += 1
-                    if node_match["origin"] == "metabolite": num_meta += 1
         self.matches = matches
         print(f"Matched {len(matches)} sample m/z values to nodes in the reference network.")
 
@@ -260,6 +308,7 @@ class InferanceDataProcessor:
 
         new_matches = self.processed_data
         if self.second_modify:  # to give second inferance by comparing metabolite and its precursors' signal values
+            msi = self.msi
             p_mzs = {}
             for mz, match in new_matches['only_M'].items():
                 for m in match:
@@ -277,6 +326,8 @@ class InferanceDataProcessor:
                 mother_ids = set([m['from_id'].replace("unsure_", "").replace("sure_", "") for m in match if m['origin'] == "fragment"])
                 satisfied = False
                 for _id in mother_ids:
+                    if _id not in p_mzs:
+                        continue
                     p_mz = p_mzs[_id]
                     p_msi = msi[float(p_mz)]
                     mask = (p_msi != 0) & (m_msi != 0)
@@ -299,7 +350,7 @@ class InferanceDataProcessor:
                         to_update.append([mz, sure_matches])
             if to_update:
                 for lst in to_update:
-                    new_matches[lst[0]] = lst[1]
+                    new_matches["only_M"][lst[0]] = lst[1]
             self.processed_data = new_matches
 
     def filter_MSI(self):
@@ -313,17 +364,21 @@ class InferanceDataProcessor:
                 all_mzs.add(float(mz))
 
         new_msi = {mz: img for mz, img in msi.items() if float(mz) in all_mzs}
+        if not new_msi:
+            self.msi = {}
+            return
         new_means = {mz: np.log10(np.array(img).mean()+1) for mz, img in new_msi.items()}
         intensity_means = np.array(list(new_means.values()))
         mu, sigma = stats.norm.fit(intensity_means)
 
         plt.hist(intensity_means, bins='auto', density=True, alpha=0.6, color='g')
         x = np.linspace(min(intensity_means), max(intensity_means), 100)
-        plt.plot(x, stats.norm.pdf(x, mu, sigma), 'r--')
+        if sigma > 0:
+            plt.plot(x, stats.norm.pdf(x, mu, sigma), 'r--')
         plt.xlabel("mean intensity")
         plt.ylabel("density")
         plt.title("m/z spatial signal distribution")
-        plt.savefig(f'Histgram of {self.sample_name}.png')
+        plt.savefig(os.path.join(self.save_dir, f'{self.sample_name}_histogram.png'))
         plt.close()
 
         threshold_lower = mu - 2*sigma
@@ -356,15 +411,16 @@ class InferanceDataProcessor:
             json.dump(self.processed_data, f, indent=2)
 
     def draw_dot_figure(self):
-        if not HAS_FIG_DRAW: return
-        nd = {m_id: e['name'][0] for e in self.hmdb_data for m_id in e['id']}
+        from fig_draw import DotMz
+        nd = {m_id: (e.get('name') or [m_id])[0] for e in self.hmdb_data for m_id in e['id']}
         for sbn, sbd in self.processed_data.items():
             DotMz.draw_dot(sbd, os.path.join(self.save_dir, f'{self.sample_name}_{sbn}'), nd)
 
     def draw_pie_figure(self):
-        if not HAS_FIG_DRAW: return
-        cts = [len(v) for v in self.processed_data.values()]
-        Pie.plot_pie(cts, ['Only M', 'Only F', 'M or F'], os.path.join(self.save_dir, f'{self.sample_name}_mzPie.pdf'), self.sample_name)
+        from fig_draw import Pie
+        cts = [len(self.processed_data[k]) for k in ('only_M', 'only_F', 'M_and_F')]
+        if sum(cts):
+            Pie.plot_pie(cts, ['Only M', 'Only F', 'M and F'], os.path.join(self.save_dir, f'{self.sample_name}_mzPie.pdf'), title=self.sample_name)
 
 
 def main():
@@ -377,12 +433,14 @@ def main():
     with open(args.config, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
     sn = args.sample_name or cfg.get("sample_name", "sample")
+    settings = {**cfg, **cfg.get("config", {}), **cfg.get("algorithm_params", {})}
+    flags = ("msi_filter", "second_modify", "is_dot_figure", "is_pie_figure")
     processor = InferanceDataProcessor(
         data_paths=cfg["data_paths"],
-        config=cfg,
+        config=settings,
         save_dir=cfg.get("save_dir", "./results"),
         sample_name=sn,
-        **cfg.get("algorithm_params", {}),
+        **{key: settings[key] for key in flags if key in settings},
     )
     processor.process()
 

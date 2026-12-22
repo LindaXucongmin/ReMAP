@@ -1,4 +1,4 @@
-﻿# ReMAP
+# ReMAP
 
 
 `ReMAP` is a modular research codebase for multi-modal mass spectrometry analysis.
@@ -115,7 +115,7 @@ ReMAP/
 
 
 ```bash
-git clone https://github.com/LindaXucongmin/MetaFrag.git ReMAP
+git clone https://github.com/LindaXucongmin/ReMAP.git
 cd ReMAP
 
 conda create -n ReMAP python=3.12
@@ -123,8 +123,9 @@ conda activate ReMAP
 pip install -e .
 ```
 
-You can also install dependencies directly from [`requirements.txt`](requirements.txt)
-if you prefer a non-editable environment.
+Run the commands from the repository root on Linux or WSL. Use `pip install -r requirements.txt`
+instead for a non-editable install. Bruker .d input requires the optional `bruker` extra.
+Only the optional dot diagrams require a system Graphviz installation with `dot` on PATH.
 
 ### 2. Prepare configuration files
 
@@ -135,25 +136,61 @@ Start from the provided templates:
 - [`metabolite_db/datasource_integration/config.template.yaml`](metabolite_db/datasource_integration/config.template.yaml)
 - [`mz_inference/config.template.yaml`](mz_inference/config.template.yaml)
 
-The example workflow configs under [`workflows/`](workflows/README.md) provide
-starting points that can be adjusted to match your data layout.
+The repository does not include the experimental inputs or full public databases.
+Set `input_dir` and `targets_csv` in the [extraction config](workflows/innovation/qe_qtof_processing/config.yaml).
+Set the raw database paths, category map and endogenous ID list in
+[`database_config.template.yaml`](metabolite_db/datasource_integration/database_config.template.yaml).
+The [reference workflow config](workflows/innovation/db_reference_build/config.yaml)
+must point to the resulting metadata and spectra. Paths are relative to the repository root
+unless absolute. Use a fresh output directory when switching datasets.
 
 ### 3. Run the main workflow stages
 
 ```bash
-# 1) Targeted QE/QTOF extraction
+# 1) Targeted QE/QTOF extraction (negative mode for GOLDEN)
 snakemake --snakefile workflows/innovation/qe_qtof_processing/Snakefile --cores all
 
-# 2) Build the reference network
+# 2) Prepare the inputs for the default reference workflow
+(
+  set -e
+  db=metabolite_db/datasource_integration
+  for source in GetHMDBallinfo HMDBprocess MONADBprocess GNPSDBprocess GOLDENDBprocess; do
+    python "$db/$source.py" --config "$db/database_config.template.yaml"
+  done
+)
+```
+
+Continue only after all sources have succeeded. GOLDEN reads the negative-mode
+extraction summary once, including targets with MS1 or MS2 peaks. To use public
+sources only, omit GOLDEN preparation and set `golden_categories: []`.
+
+```bash
+# 3) Build the reference network
 snakemake --snakefile workflows/innovation/db_reference_build/Snakefile --cores all
+```
 
-# 3) Optional MSI preprocessing bridge
-snakemake --snakefile workflows/bridges/msi_preprocess/Snakefile --cores all
+The MSI branch is independent of reference construction. Put working copies of
+`group_sample.imzML` and `group_sample.ibd` in `<data_path>/msi/`. For profile input:
 
-# 4) Optional MSI segmentation bridge
-snakemake --snakefile workflows/bridges/msi_segmentation/Snakefile --cores all
+```bash
+snakemake -s workflows/bridges/msi_preprocess/Snakefile --cores 3 --config data_path=data/raw/msi_dataset
+```
 
-# 5) Run inference
+For already aligned spectra, use `input_stage=aligned` to skip picking and alignment,
+or use the aligned pair directly for inference if that matches the experimental design.
+No peaks retained by spatial filtering or deisotoping is an explicit stop, not a
+completed preprocessing run. [Standalone segmentation](workflows/bridges/msi_segmentation/README.md)
+uses aligned spectra and is optional. Its images are not inference inputs.
+
+Set `data_paths.mz_array` in the [inference config](mz_inference/config.template.yaml)
+to the selected aligned imzML file or a JSON mass list. For a mass list without
+pixel intensities disable both `msi_filter` and `second_modify`.
+
+```bash
+# Optional: use a dataset containing aligned spectra
+snakemake -s workflows/bridges/msi_segmentation/Snakefile --cores 3 --config data_path=data/aligned
+
+# 5) Combine sample evidence and the reference network
 python mz_inference/mz_inference.py --config mz_inference/config.template.yaml
 ```
 

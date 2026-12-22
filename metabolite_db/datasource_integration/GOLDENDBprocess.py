@@ -15,41 +15,50 @@ def process(hmdb_info_path, endogenous_ids_path, mzcloud_path, qe_path, qtof_pat
     with open(hmdb_info_path, "r", encoding="utf-8") as file:
         hmdb_info = json.load(file)
 
-    endogenous = []
-    if os.path.exists(endogenous_ids_path):
-        with open(endogenous_ids_path, "r", encoding="utf-8") as file:
-            for line in file:
-                endogenous.append(line.strip().replace("\t", ""))
+    with open(endogenous_ids_path, encoding="utf-8") as stream:
+        endogenous = {line.strip().replace("\t", "") for line in stream}
+
+    aliases = defaultdict(list)
+    for entry in hmdb_info:
+        for key in entry["id"]:
+            aliases[key].append(entry["id"][0])
 
     ms2_data = defaultdict(list)
 
-    def extend_from_scan_info(scan_dir):
-        if not os.path.exists(scan_dir):
-            return
+    def scans(path):
+        if os.path.isdir(path):
+            # Historical per-target exports have no mode field; check the archive path.
+            if any(part.lower() in {"pos", "positive"} for part in os.path.normpath(path).split(os.sep)):
+                raise ValueError(f"Expected a negative-mode scan directory, got {path}")
+            for filename in sorted(os.listdir(path)):
+                if filename.endswith(".json"):
+                    with open(os.path.join(path, filename), encoding="utf-8") as stream:
+                        yield filename[:-5], json.load(stream)
+        else:
+            with open(path, encoding="utf-8") as stream:
+                for entry in json.load(stream):
+                    if not entry.get("mode"):
+                        raise ValueError(f"Missing mode in {path}; regenerate the QE/QTOF summary with mode=negative")
+                    yield entry.get("accession") or entry["Accession"], entry
 
-        for filename in os.listdir(scan_dir):
-            accession = filename.split("_")[0] if "_" in filename else filename.replace(".json", "")
-            matches = [item for item in hmdb_info if accession in item["id"]]
-            if len(matches) != 1:
+    # As in the original directory importer, either scan can provide peaks.
+    for source in (qe_path, qtof_path):
+        if not source:
+            continue
+        for key, entry in scans(source):
+            if entry.get("mode", "negative") not in ("neg", "negative"):
+                raise ValueError(f"GOLDEN requires negative-mode spectra: {source}, {key}, mode={entry['mode']}")
+            matches = aliases.get(key.split("_")[0], [])
+            if len(matches) != 1 or matches[0] not in endogenous:
                 continue
+            ms1 = entry.get("ms1 scan", entry.get("ms1_scan")) or []
+            ms2 = entry.get("ms2 scan", entry.get("ms2_scan")) or []
+            if ms1 or ms2:
+                ms2_data[matches[0]].extend(float(pair[0]) for pair in ms1 + ms2)
 
-            accession = matches[0]["id"][0]
-            if accession not in endogenous:
-                continue
-
-            with open(os.path.join(scan_dir, filename), "r", encoding="utf-8") as file:
-                data = json.load(file)
-            mzs = [item[0] for item in data.get("ms1 scan", [])]
-            mzs.extend(item[0] for item in data.get("ms2 scan", []))
-            ms2_data[accession].extend(mzs)
-
-    # mzcloud integration is intentionally left inactive here; this script
-    # currently builds GOLDEN DB from the curated local QE/QTOF exports.
-    _ = mzcloud_path
-    extend_from_scan_info(qe_path)
-    extend_from_scan_info(qtof_path)
-
-    os.makedirs(os.path.dirname(save_path), exist_ok=True)
+    if not ms2_data:
+        raise ValueError("No nonempty scans matched the supplied metadata and ID list.")
+    os.makedirs(os.path.dirname(save_path) or ".", exist_ok=True)
     with open(save_path, "w", encoding="utf-8") as file:
         json_tricks.dump(ms2_data, file, indent=2)
     print(f"GOLDEN DB export completed. Output saved to {save_path}")
@@ -60,7 +69,7 @@ def main():
     import yaml
 
     parser = argparse.ArgumentParser(description="Build the GOLDEN DB fragment collection.")
-    parser.add_argument("--config", type=str, help="Path to a YAML config file.")
+    parser.add_argument("--config", required=True, type=str, help="Path to a YAML config file.")
     args = parser.parse_args()
 
     if args.config and os.path.exists(args.config):
@@ -75,7 +84,7 @@ def main():
             save_path=os.path.join(cfg.get("save_path"), "golden_negative_ms2data.json"),
         )
     else:
-        print("Please provide a valid --config argument.")
+        parser.error(f"Configuration file not found: {args.config}")
 
 
 if __name__ == "__main__":

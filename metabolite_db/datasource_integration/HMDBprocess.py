@@ -5,6 +5,7 @@ Collect HMDB MS2 spectra and map them to HMDB metabolite IDs.
 
 import numpy as np
 import os
+from collections import Counter
 import json
 import json_tricks
 from pyteomics import mass
@@ -29,12 +30,16 @@ def process(
     path = raw_data_path
     all_data = []
     negative_data, positive_data = {}, {}
-    nega_num, pos_num = 0, 0
+    scan_counts = Counter()
 
     all_accessions = []
     accession_num = 0
     positive_num, negative_num = 0, 0  # Track how many metabolites pass filtering in positive and negative ion mode
-    for file in tqdm(os.listdir(path)):
+    hmdb_index = {}
+    for item in hmdb_data:
+        for key in item["id"]:
+            hmdb_index.setdefault(key, item)
+    for file in tqdm(sorted(os.listdir(path))):
         status = None
         hmdb_id = None
         mzs = []
@@ -63,15 +68,15 @@ def process(
 
         if intensities and status in ["positive", "negative"]:
             # Compute precursor_mz
-            matchs = [d for d in hmdb_data if hmdb_id in d["id"]]
-            if matchs:
-                accessions = matchs[0]["id"]
+            match = hmdb_index.get(hmdb_id)
+            if match:
+                accessions = match["id"]
                 go_on_process = True
                 if filter_category:
                     is_category = [a for a in accessions if a in category]  # Keep only metabolites in the requested category
                     if not is_category: go_on_process = False
                 accession = accessions[0]
-                formula = matchs[0]["formula"]
+                formula = match["formula"]
                 if "(" not in formula and "[" not in formula:
                     if status == "negative":
                         precursor_mz = mass.calculate_mass(formula, charge=-1)
@@ -96,20 +101,11 @@ def process(
                                 'status': status,
                                 'spectrum': [list(mzs), list(intensities)]})
                             
-                            if "neg" in status:
-                                if accession not in negative_data:
-                                    nega_num = 1
-                                    negative_data[accession] = [list(mzs), list(intensities)]
-                                else:
-                                    nega_num = nega_num + 1
-                                    negative_data[accession+f'_{nega_num}'] = [list(mzs), list(intensities)]
-                            else:
-                                if accession not in positive_data:
-                                    pos_num = 1
-                                    positive_data[accession] = [list(mzs), list(intensities)]
-                                else:
-                                    pos_num = pos_num + 1
-                                    positive_data[accession+f"_{pos_num}"] = [list(mzs), list(intensities)]
+                            spectra = negative_data if status == "negative" else positive_data
+                            scan_counts[status, accession] += 1
+                            number = scan_counts[status, accession]
+                            key = accession if number == 1 else f"{accession}_{number}"
+                            spectra[key] = [list(mzs), list(intensities)]
 
                             
                             if accession not in all_accessions:
@@ -139,7 +135,7 @@ def main():
     import yaml
 
     parser = argparse.ArgumentParser(description="HMDB MS2 data processing utility")
-    parser.add_argument("--config", type=str, help="Path to the YAML configuration file")
+    parser.add_argument("--config", required=True, type=str, help="Path to the YAML configuration file")
     args = parser.parse_args()
 
     if args.config and os.path.exists(args.config):
@@ -152,23 +148,23 @@ def main():
             with open(category_map_path, "r", encoding="utf-8") as f:
                 data_dict = json.load(f)
         else:
-            print("Warning: category mapping file was not found, so category filtering cannot proceed.")
-            return
+            raise FileNotFoundError(f"Category mapping missing: {category_map_path}")
 
+        os.makedirs(cfg["save_path"], exist_ok=True)
         for category_name, category_ids in data_dict.items():
             print(f"Now processing HMDB MS2 fragments for category: {category_name}")
             process(
                 hmdb_data_path=cfg.get("hmdb_info_path"),
                 category=category_ids,
                 category_name=category_name,
-                raw_data_path=cfg.get("raw_spectra_path"),
+                raw_data_path=cfg.get("hmdb_raw_spectra_path", cfg.get("raw_spectra_path")),
                 save_path=cfg.get("save_path"),
                 ppm_threshold=cfg.get("ppm_threshold", 20),
                 min_num_after_point=cfg.get("min_num_after_point", 3),
                 filter_category=cfg.get("filter_category", True),
             )
     else:
-        print("Please provide a valid --config argument.")
+        parser.error(f"Configuration file not found: {args.config}")
 
 
 if __name__ == "__main__":

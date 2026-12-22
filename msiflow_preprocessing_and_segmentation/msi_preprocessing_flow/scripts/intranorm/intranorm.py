@@ -31,9 +31,9 @@ def get_scfactors(spectra, method='median'):
 
 def get_sc_img(pyx, df):
     coords = df.index.tolist()
-    sc_img = np.zeros(pyx).astype(np.uint8)
+    sc_img = np.zeros(pyx, dtype=float)
     for x_val, y_val in coords:
-        sc_img[y_val - 1, x_val - 1] = df.loc[(x_val, y_val), 'scfactor']
+        sc_img[y_val, x_val] = df.loc[(x_val, y_val), 'scfactor']
     return sc_img
 
 
@@ -57,23 +57,16 @@ if __name__ == '__main__':
 
     if args.result_dir == '':
         args.result_dir = os.path.join(os.path.dirname(args.imzML_fl), "intranormed")
-    if not os.path.exists(args.result_dir):
-        os.mkdir(args.result_dir)
+    os.makedirs(args.result_dir, exist_ok=True)
 
     fl_name = os.path.basename(args.imzML_fl).split('.')[0]
     p = ImzMLParser(args.imzML_fl)
     df = utils.get_dataframe_from_imzML(args.imzML_fl, multi_index=True)
     # print(df)
 
-    # ignore mz features and spectra with all zeros or nans
+    # Exclude empty features from scaling, but retain the shared axis in the output.
     df = df.replace(0, np.nan)
-    df = df.dropna(how='all', axis='columns')
-    # df = df.dropna(how='all', axis=0)
-    # df = df.dropna(how='all', axis=1)
-    # print(df)
-
-    # get scaling factors for spectra
-    spec = df.to_numpy()
+    spec = df.dropna(how='all', axis='columns').to_numpy()
     scfacs = get_scfactors(spec, args.method)
 
     # set divisor to 1 if scaling factor is 0 to prevent devide by 0 error
@@ -88,12 +81,11 @@ if __name__ == '__main__':
     # quality control
     if args.qc == 1:
         qc_dir = os.path.join(args.result_dir, 'quality_control')
-        if not os.path.exists(qc_dir):
-            os.mkdir(qc_dir)
+        os.makedirs(qc_dir, exist_ok=True)
 
         # plot image with pixelwise scaling factors
         df_scfacs = pd.DataFrame(index=df_norm.index, columns=['scfactor'], data=scfacs)
-        pyx = (p.imzmldict["max count of pixels y"], p.imzmldict["max count of pixels x"])
+        pyx = (p.imzmldict["max count of pixels y"] + 1, p.imzmldict["max count of pixels x"] + 1)
         scfacs_img = get_sc_img(pyx, df_scfacs)
         plot_img_heatmap(scfacs_img, output_file=os.path.join(qc_dir, fl_name + '_scfactors.svg'), plot=False,
                          cmap='jet', ticks=True)
@@ -101,7 +93,7 @@ if __name__ == '__main__':
         # plot boxplot of randomly selected pixels
         random_list = []
         for i in range(5):
-            r = random.randint(0, df.shape[0])
+            r = random.randrange(df.shape[0])
             if r not in random_list:
                 random_list.append(r)
         # print("random list=", random_list)
@@ -113,7 +105,7 @@ if __name__ == '__main__':
 
         # plot pixel spectrum
         for index, row in df_rand.iterrows():
-            plt.plot(df_rand.columns, row, label=index)
+            plt.plot(df_rand.columns, row, label=str(index))
             plt.legend()
             plt.ylim([0, df_rand.to_numpy().max()])
             plt.xlabel('m/z')
@@ -121,7 +113,7 @@ if __name__ == '__main__':
             plt.savefig(os.path.join(qc_dir, fl_name + '_' + str(index) + '_before_norm.svg'))
             plt.close()
         for index, row in df_norm_rand.iterrows():
-            plt.plot(df_norm_rand.columns, row, label=index)
+            plt.plot(df_norm_rand.columns, row, label=str(index))
             plt.legend()
             plt.ylim([0, df_norm_rand.to_numpy().max()])
             plt.xlabel('m/z')

@@ -1,25 +1,30 @@
-import os
+import sys
+from pathlib import Path
 
-configfile: "config.yaml"
+sys.path.insert(0, str(Path(workflow.basedir) / "scripts"))
+from build_reference import build_config, build_reference
 
-OUTPUT_DIR = config["save_path"]
-ION_MODE = config["ionization_mode"]
-CATEGORIES = config["categories"]
+configfile: "workflows/innovation/db_reference_build/config.yaml"
+
+prefix = config["save_path"] + "/" + config["ionization_mode"] + "_{category}"
+network = prefix + "_reference_network.json"
+merged = prefix + "_merged_ms2_data.json"
 
 
 rule all:
     input:
-        expand(
-            os.path.join(OUTPUT_DIR, f"{ION_MODE}" + "_{category}_reference_network.json"),
-            category=CATEGORIES,
-        )
+        expand([network, merged], category=config["categories"])
 
 
 rule build_reference_network:
+    input:
+        runner="workflows/innovation/db_reference_build/scripts/build_reference.py",
+        miner="metabolite_db/datasource_integration/DBIntegrateProcess.py",
+        metadata=config["hmdb_data_path"],
+        spectra=lambda wc: build_config(config, wc.category)["all_paths"]
     output:
-        os.path.join(OUTPUT_DIR, f"{ION_MODE}" + "_{category}_reference_network.json")
+        network, merged
     params:
-        config_file="workflows/innovation/db_reference_build/config.yaml"
-    shell:
-        "python workflows/innovation/db_reference_build/scripts/build_reference.py "
-        "--config {params.config_file} --category {wildcards.category}"
+        settings=lambda wc: build_config(config, wc.category)
+    run:
+        build_reference(params.settings, wildcards.category)

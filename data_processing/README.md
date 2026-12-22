@@ -18,11 +18,11 @@ The `data_processing` layer is responsible for:
 
 | Path | Purpose |
 | --- | --- |
-| `qe_qtof/process_data_qe.py` | QE-focused targeted extraction pipeline. |
-| `qe_qtof/process_data.py` | QTOF-oriented extraction path. |
+| `qe_qtof/process_data_qe.py` | Targeted extraction shared by QE and QTOF. |
+| `qe_qtof/process_data.py` | Legacy peak-shape diagnostics; does not return the batch extraction result. |
 | `qe_qtof/calculate_peak.py` | Peak calculation and peak-merging utilities. |
 | `qe_qtof/remove_noise.py` | Noise filtering helpers. |
-| `qe_qtof/config.template.yaml` | Starting config template for direct runs. |
+| `qe_qtof/config.template.yaml` | Optional workflow configuration. |
 | `qe_qtof/datasets/` | Placeholder for local datasets that are not distributed with the repository. |
 
 ## Inputs And Outputs
@@ -48,25 +48,19 @@ Typical outputs include:
 The exact layout depends on the chosen script and config, but the workflow examples write to
 `outputs/data_processing/qe_qtof/`.
 
-## Run Directly
+## Run The Workflow
 
-Use the template at [`qe_qtof/config.template.yaml`](qe_qtof/config.template.yaml) as a starting point.
-
-```bash
-# QE-oriented processing
-python data_processing/qe_qtof/process_data_qe.py --config data_processing/qe_qtof/config.template.yaml
-
-# QTOF-oriented processing
-python data_processing/qe_qtof/process_data.py --config data_processing/qe_qtof/config.template.yaml
-```
-
-## Run Through The Reproducible Workflow
-
-For reproducible runs, prefer the workflow entry point:
+Both instruments use `process_data_qe.process_spectra`. Neither processing module is a CLI.
+Set the input paths in [the template](qe_qtof/config.template.yaml), then run from the repository root:
 
 ```bash
-snakemake --snakefile workflows/innovation/qe_qtof_processing/Snakefile --cores all
+snakemake -s workflows/innovation/qe_qtof_processing/Snakefile --cores 3 \
+  --configfile data_processing/qe_qtof/config.template.yaml
 ```
+
+Omit `--configfile` to use the workflow's own config instead. Check the thresholds before
+switching configs. Each summary entry records the configured `mode`; only negative-mode
+summaries can be used for GOLDEN. Regenerate older summaries without this field.
 
 See [`workflows/innovation/qe_qtof_processing/README.md`](../workflows/innovation/qe_qtof_processing/README.md)
 for the workflow-specific configuration interface.

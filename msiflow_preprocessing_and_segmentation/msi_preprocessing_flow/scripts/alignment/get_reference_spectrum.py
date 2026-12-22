@@ -224,17 +224,20 @@ if __name__ == '__main__':
                                                                    '- the higher, the more memory consuming, default=100')
     parser.add_argument('-dask', type=int, default=0, help='set to 1 to use dask, but not yet fully implemented')
     parser.add_argument('-debug', type=bool, default=False, help='set to True for debugging')
+    parser.add_argument('-samples', nargs='+', help='Sample stems for this batch')
     args = parser.parse_args()
 
     args.px_perc = args.px_perc / 100
 
     if args.result_dir == '':
         args.result_dir = os.path.join((args.imzML_dir), "alignment")
-    if not os.path.exists(args.result_dir):
-        os.mkdir(args.result_dir)
+    os.makedirs(args.result_dir, exist_ok=True)
 
-    imzML_files = [f for f in os.listdir(args.imzML_dir) if os.path.isfile(os.path.join(args.imzML_dir, f))
-                   and f.endswith('.imzML') and not f.startswith('.')]
+    if args.samples:
+        imzML_files = [name + '.imzML' for name in args.samples]
+    else:
+        imzML_files = [f.name for f in os.scandir(args.imzML_dir)
+                       if f.is_file() and f.name.endswith('.imzML') and not f.name.startswith('.')]
     imzML_paths = [os.path.join(args.imzML_dir, f) for f in imzML_files]
 
     if args.dask == 1:

@@ -8,7 +8,7 @@ ionization_mode: "negative"
 ppm_threshold: 20
 min_db_num: 2
 save_path: "outputs/reference_network"
-hmdb_data_path: "data/external/hmdb_all_info.json"
+hmdb_data_path: "data/interim/database/hmdb_all_info.json"
 
 peak_pick_params:
   sn: 0.3333333333
@@ -33,11 +33,11 @@ common_db:
   - MONA
   - GNPS
 
-# Template is formatted with {category}
+# Public sources use {category} and {mode}. For positive mode set golden_categories: [].
 path_templates:
-  HMDB: "data/interim/database/hmdb_{category}_negative_ms2_data.json"
-  MONA: "data/interim/database/mona_{category}_negative_ms2_data.json"
-  GNPS: "data/interim/database/gnps_{category}_negative_ms2_data.json"
+  HMDB: "data/interim/database/hmdb_{category}_{mode}_ms2_data.json"
+  MONA: "data/interim/database/mona_{category}_{mode}_ms2_data.json"
+  GNPS: "data/interim/database/gnps_{category}_{mode}_ms2_data.json"
   GOLDEN: "data/interim/database/golden_negative_ms2data.json"
 
 # Categories that should include GOLDEN as source.

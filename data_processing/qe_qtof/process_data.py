@@ -1,11 +1,20 @@
-# General LC-MS processing logic (used for QTOF and similar instruments)
+"""Legacy LC-MS peak-shape diagnostics, not the batch extractor."""
+if __name__ == "__main__":
+    raise SystemExit("This is a diagnostic module. For QE/QTOF extraction run: "
+                     "snakemake -s workflows/innovation/qe_qtof_processing/Snakefile -c 3 "
+                     "--configfile data_processing/qe_qtof/config.template.yaml")
+
 from pyteomics import mzxml
 from tqdm import tqdm
 import matplotlib.pyplot as plt
 import numpy as np
 import os
-from calculate_peak import intensity_rt_fig, noise_definition
-from remove_noise import check_peak_shape_near_rt1, check_peak_shape_near_rt2, find_consecutive_region
+if __package__:
+    from .calculate_peak import intensity_rt_fig, noise_definition
+    from .remove_noise import check_peak_shape_near_rt1, check_peak_shape_near_rt2, find_consecutive_region
+else:
+    from calculate_peak import intensity_rt_fig, noise_definition
+    from remove_noise import check_peak_shape_near_rt1, check_peak_shape_near_rt2, find_consecutive_region
 
 # Set plotting fonts so PDF/PS exports remain compatible
 plt.rcParams["ps.fonttype"] = 42
@@ -50,8 +59,8 @@ def process_spectra(
     # ==================== Read and iterate through the mzXML file ====================
     with mzxml.read(file_path) as reader:
         for spectrum in tqdm(reader, desc="Processing Spectra", unit="spectrum"):
-            mz_array = spectrum.get("m/z array", [])
-            intensity_array = spectrum.get("intensity array", [])
+            mz_array = np.asarray(spectrum.get("m/z array", []))
+            intensity_array = np.asarray(spectrum.get("intensity array", []))
             ms_level = int(spectrum.get("msLevel", 1))
             rt = float(spectrum.get("retentionTime"))
 
@@ -59,7 +68,7 @@ def process_spectra(
                 rt1.append(rt)
                 ms1_mzs.append(mz_array)
                 ms1_intensities.append(intensity_array)
-                if mz_array.all():
+                if mz_array.size and mz_array.all():
                     ppm = np.abs(mz_array - target_mz) / mz_array * 10 ** 6
                     if np.min(ppm) > ppm_threshold:
                         ms1_precursor_intensities.append(0)
@@ -71,24 +80,13 @@ def process_spectra(
                 else:
                     ms1_precursor_intensities.append(0)
 
-            elif ms_level == 2:
-                precursor_mz_data = spectrum.get("precursorMz", [{}])[0]
+            elif ms_level == 2 and mz_array.size:
+                precursor_mz_data = (spectrum.get("precursorMz") or [{}])[0]
                 precursor_mz = float(precursor_mz_data.get("precursorMz", 0))
 
-                # Option 1: search for target_mz directly in the MS2 m/z array
-                if mz_array.all():
-                    ppm = np.abs(mz_array - target_mz) / target_mz * 10 ** 6
-                    if np.min(ppm) <= ppm_threshold and np.any(intensity_array[ppm <= ppm_threshold] > 0):
-                        pass
-
-                # Option 2: match target_mz through the precursor m/z
                 if precursor_mz:
                     ppm = (abs(precursor_mz - float(target_mz)) / precursor_mz * 10 ** 6)
                     if ppm <= ppm_threshold:
-                        ppm = np.abs(mz_array - precursor_mz) / precursor_mz * 10 ** 6
-                        if np.min(ppm) <= ppm_threshold and np.any(intensity_array[ppm <= ppm_threshold] > 0):
-                            pass
-
                         rt2.append(rt)
                         ms2_mzs.append(mz_array)
                         ms2_intensities.append(intensity_array)
@@ -102,7 +100,7 @@ def process_spectra(
     target_rt1 = rt1[ms1_precursor_intensities == np.max(ms1_precursor_intensities)][0]
 
     # Plot the precursor chromatogram and the before/after denoising comparison
-    path = fr'./{save_path}/{status}/ms1_precursor_sn_info'
+    path = fr'{save_path}/{status}/ms1_precursor_sn_info'
     os.makedirs(path, exist_ok=True)
     _, ax = plt.subplots(1, 2, figsize=(10, 5))
     ax[0].vlines(rt1, 0, ms1_precursor_intensities, colors="blue")
@@ -140,19 +138,19 @@ def process_spectra(
                 if len(is_peak_shape1) == 2:
                     scan1 = is_peak_shape1[0]
                     title = f'{name}: scan_num = {scan1}'
-                    path = f'./{save_path}/{status}/ms1/no_peak_shape_precursors'
+                    path = f'{save_path}/{status}/ms1/no_peak_shape_precursors'
                     intensity_rt_fig(rt1, ms1_precursor_intensities, target_rt1, target_rt1, target_mz,
                                      title, accession, path, is_peak_shape1=is_peak_shape1[1], is_compare=False)
                     is_peak_shape1 = False
                 else:
                     is_peak_shape1 = is_peak_shape1[0]
                     if not is_peak_shape1:
-                        path = f'./{save_path}/{status}/ms1/no_peak_shape_precursors'
+                        path = f'{save_path}/{status}/ms1/no_peak_shape_precursors'
                         intensity_rt_fig(rt1, ms1_precursor_intensities, target_rt1, target_rt1, target_mz,
                                          name, accession, path, is_peak_shape1=is_peak_shape1, is_compare=False)
             if len(target_rt_region) == 0:
                 is_peak_shape1 = False
-                path = f'./{save_path}/{status}/ms1/no_peak_shape_precursors'
+                path = f'{save_path}/{status}/ms1/no_peak_shape_precursors'
                 title = name + ": not consecutive"
                 intensity_rt_fig(rt1, ms1_precursor_intensities, target_rt1, target_rt1, target_mz,
                                  title, accession, path, is_peak_shape1=is_peak_shape1, is_compare=False)

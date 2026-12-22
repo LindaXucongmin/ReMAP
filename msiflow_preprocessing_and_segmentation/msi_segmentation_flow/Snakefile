@@ -1,8 +1,9 @@
+import os
 from os.path import join
 import sys
 
-sys.path.append(".")
-from pkg.io import files_match_pattern
+sys.path.insert(0, os.path.dirname(workflow.current_basedir))
+from pkg.io import files_match_pattern, validate_imzml_pairs
 
 
 """
@@ -30,7 +31,8 @@ def file_size_resources(wildcards, input_file):
     return {"mem_mb": mem_mb_needed}
 
 
-def get_input_all(msi_dir, files, multi_sample, input_list=[]):
+def get_input_all(msi_dir, files, multi_sample):
+    input_list = []
     if multi_sample:
         input_list.append(expand(msi_dir + '/segmented/{fl}.png', fl=files))
     else:
@@ -38,29 +40,33 @@ def get_input_all(msi_dir, files, multi_sample, input_list=[]):
     return input_list
 
 
-configfile: 'msi_segmentation_flow/data/config.yaml'
+if 'general' not in config:
+    configfile: join(workflow.current_basedir, "data", "config.yaml")
 
 imzML_pattern = r"^[a-zA-z0-9]+_[a-zA-z0-9]+\.imzML$" # imzML files must be named: condition_sampleno.tif
 
-MSI_SEG_SCRIPT_PATH = 'msi_segmentation_flow/scripts'
+MSI_SEG_SCRIPT_PATH = join(workflow.current_basedir, 'scripts')
 DATA_PATH = config['data']
 # BENCHMARK_PATH = join(DATA_PATH, 'benchmark')
 # BM_REPEAT = 5
 MSI_DIR = join(DATA_PATH, 'msi')
 MSI_FILES = files_match_pattern(MSI_DIR, imzML_pattern)
-MSI_FILES = [f.split('.')[0] for f in MSI_FILES]
+if not MSI_FILES:
+    raise ValueError(f"Expected group_sample.imzML in {MSI_DIR}")
+validate_imzml_pairs(MSI_DIR, MSI_FILES)
+MSI_FILES = sorted(f.split('.')[0] for f in MSI_FILES)
 MULTI = config['general']['multi_sample']
 
 rule all:
     input: get_input_all(MSI_DIR, MSI_FILES, MULTI)
 
 rule single_sample_segmentation:
-    input: MSI_DIR + '/{fl}.imzML'
+    input: multiext(MSI_DIR + '/{fl}', '.imzML', '.ibd')
     output: MSI_DIR + '/segmented/{fl}_cluster_image.svg'
     resources:
         mem_mb=lambda wildcards: file_size_resources(wildcards,input_file="{}/{}.ibd".format(MSI_DIR, wildcards.fl))["mem_mb"]
     # benchmark: repeat(BENCHMARK_PATH + "/{fl}.single_sample_segmentation.benchmark.txt",BM_REPEAT)
-    shell: 'python ' + MSI_SEG_SCRIPT_PATH + '/single_sample_segmentation.py {input:q} -result_dir ' + MSI_DIR + '/segmented '
+    shell: 'python {MSI_SEG_SCRIPT_PATH:q}/single_sample_segmentation.py {input[0]:q} -result_dir {MSI_DIR:q}/segmented '
             + '-method {config[dim_reduction][method]} -n_components {config[dim_reduction][n_components]} '
               '-metric {config[umap][metric]} -n_neighbors {config[umap][n_neighbors]} -min_dist {config[umap][min_dist]} '
               '-cluster {config[clustering][method]} -n_clusters {config[clustering][n_clusters]} '
@@ -68,12 +74,12 @@ rule single_sample_segmentation:
               '-dot_size {config[general][dot_size]}'
 
 rule multi_sample_segmentation:
-    input: expand(MSI_DIR + '/{fl}.imzML', fl=MSI_FILES)
+    input: expand(MSI_DIR + '/{fl}.{ext}', fl=MSI_FILES, ext=['imzML', 'ibd'])
     output: expand(MSI_DIR + '/segmented/{fl}.png', fl=MSI_FILES)
     # benchmark: repeat(BENCHMARK_PATH + "/multi_sample_segmentation.benchmark.txt",BM_REPEAT)
-    shell: 'python ' + MSI_SEG_SCRIPT_PATH + '/multi_sample_segmentation.py ' + MSI_DIR + ' -result_dir '
-            + MSI_DIR + '/segmented -method {config[dim_reduction][method]} -dist_metric {config[umap][metric]} '
+    shell: 'python {MSI_SEG_SCRIPT_PATH:q}/multi_sample_segmentation.py {MSI_DIR:q} -result_dir '
+            + '{MSI_DIR:q}/segmented -method {config[dim_reduction][method]} -dist_metric {config[umap][metric]} '
                         '-n_neighbors {config[umap][n_neighbors]} -min_dist {config[umap][min_dist]} '
                         '-clustering_method {config[clustering][method]} -min_cluster_size {config[hdbscan][min_cluster_size]} '
                         '-min_samples {config[hdbscan][min_samples]} -n_clusters {config[clustering][n_clusters]} '
-                        '-dot_size {config[general][dot_size]}'
+                        '-dot_size {config[general][dot_size]} -samples {MSI_FILES:q}'

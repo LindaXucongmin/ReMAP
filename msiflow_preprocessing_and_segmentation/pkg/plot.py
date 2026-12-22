@@ -9,7 +9,6 @@ from mpl_toolkits.mplot3d import Axes3D
 import tifffile
 from skimage.morphology import remove_small_objects
 import sys
-from imzy import get_reader
 from tqdm import trange
 import numba
 import seaborn as sns
@@ -63,6 +62,8 @@ def find_between(data: np.ndarray, min_value: float, max_value: float):
 
 
 def get_ion_img_from_d(path, peak, window):
+    from imzy import get_reader
+
     reader = get_reader(path)
     indices = reader.mz_index
     peak_min, peak_max = peak - window, peak + window

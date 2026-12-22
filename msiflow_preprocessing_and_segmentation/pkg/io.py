@@ -10,6 +10,14 @@ def files_match_pattern(file_dir, pattern):
     return file_list
 
 
+def validate_imzml_pairs(directory, files):
+    for filename in files:
+        if filename.endswith(".imzML"):
+            binary = os.path.join(directory, filename[:-6] + ".ibd")
+            if not os.path.isfile(binary):
+                raise FileNotFoundError(f"Missing companion data for {filename}: {binary}")
+
+
 def decode_files(file_list):
     classes = set()
     groups = set()

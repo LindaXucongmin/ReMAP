@@ -454,6 +454,14 @@ class DbMiner:
             self.golden_db = self.config.get("golden_db", [])
             self.common_db = self.config.get("common_db", [])
             self.db_names = self.config["db_names"]
+            if self.ionization_mode not in ("negative", "positive"):
+                raise ValueError("ionization_mode must be negative or positive")
+            if self.ionization_mode == "positive" and "GOLDEN" in self.db_names:
+                raise ValueError("GOLDEN is available only in negative mode")
+            opposite = "positive" if self.ionization_mode == "negative" else "negative"
+            for path in self.all_paths:
+                if f"_{opposite}_" in os.path.basename(path).lower():
+                    raise ValueError(f"Input {path} conflicts with ionization_mode={self.ionization_mode}")
             self.min_db_num = self.config.get("min_db_num", 2)
             self.peak_pick_params = self.config["peak_pick_params"]
 
@@ -474,7 +482,7 @@ def main():
     import yaml
 
     parser = argparse.ArgumentParser(description="Merge multi-source MS2 databases into a reference network.")
-    parser.add_argument("--config", type=str, help="Path to the YAML configuration file")
+    parser.add_argument("--config", required=True, type=str, help="Path to the YAML configuration file")
     parser.add_argument("--category", type=str, default="endogenous", help="Metabolite category to process (default: endogenous)")
     args = parser.parse_args()
 
@@ -486,7 +494,7 @@ def main():
         miner.process()
         print(f"Processing complete. Results were saved to {config['save_path']}")
     else:
-        print("Please provide a valid --config argument. See config.template.yaml for an example.")
+        parser.error(f"Configuration file not found: {args.config}")
 
 
 if __name__ == '__main__':

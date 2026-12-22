@@ -12,11 +12,11 @@ def process(hmdb_xml_path, endogenous_ids_path, save_dir):
     """
     Parse HMDB XML metadata and save full/endogenous/non-endogenous subsets.
     """
-    endogenous = []
+    endogenous = set()
     if endogenous_ids_path and os.path.exists(endogenous_ids_path):
         with open(endogenous_ids_path, "r", encoding="utf-8") as file:
             for line in file:
-                endogenous.append(line.strip().replace("\t", "")[:11])
+                endogenous.add(line.strip().replace("\t", "")[:11])
     else:
         print("Warning: endogenous ID list was not found.")
 
@@ -25,8 +25,7 @@ def process(hmdb_xml_path, endogenous_ids_path, save_dir):
     nonendogenous_data = []
 
     if not os.path.exists(hmdb_xml_path):
-        print(f"Error: XML file not found: {hmdb_xml_path}")
-        return
+        raise FileNotFoundError(hmdb_xml_path)
 
     with open(hmdb_xml_path, "r", encoding="utf-8") as file:
         inside_metabolite = False
@@ -34,7 +33,7 @@ def process(hmdb_xml_path, endogenous_ids_path, save_dir):
 
         for line in tqdm(file):
             line_strip = line.strip()
-            if line_strip.startswith("<metabolite"):
+            if re.match(r"<metabolite(?:\s|>)", line_strip):
                 inside_metabolite = True
                 metabolite_data = [line]
                 continue
@@ -90,7 +89,7 @@ def process(hmdb_xml_path, endogenous_ids_path, save_dir):
                 possible_ids = [item.strip()[:11] for item in possible_ids if len(item.strip()) >= 11]
 
                 if formula and "[" not in formula and "(" not in formula:
-                    all_names = list(set([name, iupac_name, traditional_iupac] + synonyms_list))
+                    all_names = list(dict.fromkeys([name, iupac_name, traditional_iupac] + synonyms_list))
                     all_names = [item for item in all_names if item]
 
                     entry = {
@@ -129,7 +128,7 @@ def main():
     import yaml
 
     parser = argparse.ArgumentParser(description="Extract HMDB metadata into JSON files.")
-    parser.add_argument("--config", type=str, help="Path to a YAML config file.")
+    parser.add_argument("--config", required=True, type=str, help="Path to a YAML config file.")
     args = parser.parse_args()
 
     if args.config and os.path.exists(args.config):
@@ -141,7 +140,7 @@ def main():
             save_dir=cfg.get("save_path"),
         )
     else:
-        print("Please provide a valid --config argument.")
+        parser.error(f"Configuration file not found: {args.config}")
 
 
 if __name__ == "__main__":

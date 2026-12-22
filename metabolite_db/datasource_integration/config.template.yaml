@@ -4,26 +4,26 @@
 ionization_mode: "negative"  # "negative" or "positive"
 category: "endogenous"       # Metabolite category (for example "endogenous" or "toxin")
 integrate_db: true           # Whether to integrate multiple databases (True = integrate, False = process a single source)
-min_db_num: 2                # Minimum number of databases in which a fragment must co-occur (integration mode only)
+min_db_num: 2                # Legacy match-count threshold; not a strict count of distinct databases
 
 # 2. Data-source paths (relative paths from the project root are recommended)
 all_paths:
-  - "data/interim/database/hmdb_ms2_data.json"
-  - "data/interim/database/mona_ms2_data.json"
-  - "data/interim/database/gnps_ms2_data.json"
-  - "data/interim/database/golden_ms2_data.json"  # Include this path if GOLDEN data is available
+  - "data/interim/database/hmdb_endogenous_negative_ms2_data.json"
+  - "data/interim/database/mona_endogenous_negative_ms2_data.json"
+  - "data/interim/database/gnps_endogenous_negative_ms2_data.json"
+  - "data/interim/database/golden_negative_ms2data.json"  # Include this path if GOLDEN data is available
 
 db_names:
   - "HMDB"
   - "MONA"
-  - "GNPs"
+  - "GNPS"
   - "GOLDEN"
 
 golden_db: ["GOLDEN"]        # Database names treated as GOLDEN sources
-common_db: ["HMDB", "MONA", "GNPs"]
+common_db: ["HMDB", "MONA", "GNPS"]
 
 # 3. Core metadata
-hmdb_data_path: "data/external/hmdb_all_info.json"
+hmdb_data_path: "data/interim/database/hmdb_all_info.json"
 save_path: "outputs/reference_network"
 
 # 4. Algorithm parameters

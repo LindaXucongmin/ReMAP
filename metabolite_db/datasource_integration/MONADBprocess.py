@@ -2,6 +2,7 @@
 Collect MONA MS2 spectra and map them to HMDB metabolite IDs.
 '''
 
+from collections import Counter
 import json
 import json_tricks
 import os
@@ -45,7 +46,7 @@ def process(
     all_data = []  # Store each spectrum that passes filtering
     negative_data = {}
     positive_data = {}
-    nega_num, pos_num = 0, 0
+    scan_counts = Counter()
 
     all_accessions = []  # Store metabolite IDs that pass filtering
     accession_num = 0  # Count how many metabolite IDs pass filtering
@@ -60,9 +61,12 @@ def process(
     positive_precursor_types = ["[M+H]+", 'M+H', '[M+H]', '(M+H)+']
     negative_precursor_types = ["M-H", "[M-H]-", '[M-H]1-', '[M-H]']
 
-    for file in tqdm(os.listdir(path)):
+    hmdb_index = {}
+    for item in hmdb_data:
+        if item.get("inchikey"):
+            hmdb_index.setdefault(item["inchikey"].lower(), item)
+    for file in tqdm(sorted(os.listdir(path))):
         inchi = ''  # InChIKey is a unique structural identifier used to determine whether two entries refer to the same metabolite
-        skip_file = False  
 
         with open(os.path.join(path, file), 'r') as f:
             content = f.read()
@@ -70,36 +74,22 @@ def process(
                 continue
 
             data = json.loads(content)
-            meta_data = data['metaData']
-            for meta in meta_data:
-                if meta["name"] == "ionization mode":
-                    status = meta["value"].lower()
-                    if status.lower() not in ["positive", "negative"]:
-                        skip_file = True
-                        break
-                if meta["name"] == "precursor type":
-                    if status.lower() == "negative":
-                        if meta["value"] not in negative_precursor_types:
-                            skip_file = True
-                            break
-                    if status.lower() == "positive":
-                        if meta["value"] not in positive_precursor_types:
-                            skip_file = True
-                            break
-            if skip_file:
+            meta = {field["name"]: field["value"] for field in data["metaData"]}
+            status = (meta.get("ionization mode") or "").lower()
+            allowed = {"negative": negative_precursor_types, "positive": positive_precursor_types}
+            if meta.get("precursor type") not in allowed.get(status, []):
                 continue
 
             spectrum = data['spectrum']  # Read the spectrum payload
-            if "inchiKey" in data["compound"][0].keys():
-                inchi = data["compound"][0]["inchiKey"]
-                inchi = inchi.strip()
-            else:
-                for meta in data["compound"][0]["metaData"]:
-                    if meta["name"] == "InChIKey":
-                        inchi = meta["value"]
-                        inchi = inchi.strip()
-
-            if not inchi or inchi == '':  # Skip this entry if no InChIKey is available
+            compounds = data.get("compound") or []
+            if not compounds:
+                continue
+            compound = compounds[0]
+            inchi = (compound.get("inchiKey") or "").strip()
+            if not inchi:
+                inchi = next(((field.get("value") or "").strip() for field in
+                              compound.get("metaData") or [] if field.get("name") == "InChIKey"), "")
+            if not inchi:
                 continue
 
             mzs = []  # Store all m/z values in the spectrum
@@ -111,12 +101,12 @@ def process(
                 continue
             
             # Check whether this compound can be matched in HMDB
-            matches = [d for d in hmdb_data if inchi.lower() == d["inchikey"].lower()]
-            if not matches:  
+            match = hmdb_index.get(inchi.lower())
+            if not match:
                 continue
 
             # If the InChIKey matches a metabolite entry in HMDB
-            accessions = matches[0]["id"]
+            accessions = match["id"]
             accessions = [accession.strip().replace("\n", "")[:11] for accession in accessions]
 
             go_on_process = True
@@ -127,10 +117,10 @@ def process(
             if not go_on_process:
                 continue
 
-            formula = matches[0]["formula"]
+            formula = match["formula"]
             if "(" in formula or "[" in formula: continue  # Skip invalid formulas
 
-            annotation = data["annotations"]   # Annotation payload from the data source
+            annotation = data.get("annotations", [])   # Annotation payload from the data source
             if status == "negative":
                 precursor_mz = mass.calculate_mass(formula, charge=-1)
             else:
@@ -149,20 +139,12 @@ def process(
                 'annotation': annotation  # Keep source annotations when fragment-level notes are available
                 })
             
-            if "neg" in status:
-                if accessions[0] not in negative_data:
-                    nega_num = 1
-                    negative_data[accessions[0]] = [list(mzs), list(intensities)]
-                else:
-                    nega_num = nega_num + 1
-                    negative_data[accessions[0]+f"_{nega_num}"] = [list(mzs), list(intensities)]
-            else:
-                if accessions[0] not in positive_data:
-                    pos_num = 1
-                    positive_data[accessions[0]] = [list(mzs), list(intensities)]
-                else:
-                    pos_num = pos_num + 1
-                    positive_data[accessions[0]+f"_{pos_num}"] = [list(mzs), list(intensities)]
+            accession = accessions[0]
+            spectra = negative_data if status == "negative" else positive_data
+            scan_counts[status, accession] += 1
+            number = scan_counts[status, accession]
+            key = accession if number == 1 else f"{accession}_{number}"
+            spectra[key] = [list(mzs), list(intensities)]
 
                 
             if accessions[0] not in all_accessions:  # Count how many unique metabolites were found
@@ -194,7 +176,7 @@ def main():
     import yaml
 
     parser = argparse.ArgumentParser(description="MONA MS2 data processing utility")
-    parser.add_argument("--config", type=str, help="Path to the YAML configuration file")
+    parser.add_argument("--config", required=True, type=str, help="Path to the YAML configuration file")
     args = parser.parse_args()
 
     if args.config and os.path.exists(args.config):
@@ -207,9 +189,9 @@ def main():
             with open(category_map_path, "r", encoding="utf-8") as f:
                 data_dict = json.load(f)
         else:
-            print("Warning: category mapping file was not found, so category filtering cannot proceed.")
-            return
+            raise FileNotFoundError(f"Category mapping missing: {category_map_path}")
 
+        os.makedirs(cfg["save_path"], exist_ok=True)
         for category_name, category_ids in data_dict.items():
             print(f"Now processing MONA MS2 fragments for category: {category_name}")
             process(
@@ -223,7 +205,7 @@ def main():
                 filter_category=cfg.get("filter_category", True),
             )
     else:
-        print("Please provide a valid --config argument.")
+        parser.error(f"Configuration file not found: {args.config}")
 
 
 if __name__ == "__main__":

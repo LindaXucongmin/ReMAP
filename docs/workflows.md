@@ -25,6 +25,9 @@ This stage consumes target definitions plus mzXML data and writes targeted extra
 
 ### 2. Reference-network build
 
+First run the [database preparation commands](../README.md#3-run-the-main-workflow-stages)
+or provide the existing metadata and per-source spectra specified in the workflow config.
+
 ```bash
 snakemake --snakefile workflows/innovation/db_reference_build/Snakefile --cores all
 ```
@@ -38,7 +41,8 @@ This stage consumes curated database inputs and writes merged MS2 collections to
 snakemake --snakefile workflows/bridges/msi_preprocess/Snakefile --cores all
 ```
 
-This stage delegates to the retained `msiflow_preprocessing_and_segmentation` preprocessing logic through a project-level wrapper.
+The default entry point expects profile data. For aligned imzML with a shared m/z axis
+add `--config data_path=path/to/dataset input_stage=aligned` to skip peak picking and alignment.
 
 ### 4. MSI segmentation bridge
 
@@ -46,7 +50,8 @@ This stage delegates to the retained `msiflow_preprocessing_and_segmentation` pr
 snakemake --snakefile workflows/bridges/msi_segmentation/Snakefile --cores all
 ```
 
-This stage delegates to the retained `msiflow_preprocessing_and_segmentation` segmentation logic through a project-level wrapper.
+This optional stage expects aligned data, not raw profile spectra. Set its own `data_path`
+to a directory with an `msi/` subdirectory containing the aligned pairs.
 
 ## After The Workflows
 
